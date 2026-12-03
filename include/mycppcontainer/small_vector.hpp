@@ -72,6 +72,49 @@ public:
             throw;
         }
     }
+
+    void push_back(const T& value)
+    {
+        try
+        {
+            this->emplace_back(value);
+        }
+        catch(...)
+        {
+            throw;
+        }
+    }
+
+    void push_back(T&& value)
+    {
+        try
+        {
+            this->emplace_back(std::move(value));
+        }
+        catch(...)
+        {
+            throw;
+        }
+    }
+
+    void pop_back() noexcept
+    {
+        std::destroy_at(
+            std::launder(reinterpret_cast<T*>(buffer+(size_-1)*sizeof(T)))
+        );
+        size_--;
+    }
+
+    void clear() noexcept
+    {
+        for(std::size_t i=0;i<size_;i++)
+        {
+            std::destroy_at(
+                std::launder(reinterpret_cast<T*>(buffer+i*sizeof(T)))
+            );
+        }
+        size_=0;
+    }
 };
 
 }
