@@ -160,7 +160,51 @@ public:
         }
     }
 
-    SmallVector(SmallVector&& other) noexcept = delete;
+    SmallVector(SmallVector&& other) 
+        noexcept (std::is_nothrow_move_constructible_v<T> || std::is_nothrow_copy_constructible_v<T>)
+        requires (std::is_copy_constructible_v<T> || std::is_move_constructible_v<T>)
+    {
+        if(other.is_inline())
+        {
+            for(std::size_t i=0;i<other.size_;i++)
+            {
+                
+                if constexpr(
+                    std::is_nothrow_move_constructible_v<T> || std::is_nothrow_copy_constructible_v<T>)
+                {
+                    std::construct_at(inline_slot(i),std::move_if_noexcept(*other.element_ptr(i)));
+                }   
+                else
+                {
+                    try
+                    {
+                        std::construct_at(inline_slot(i),std::move_if_noexcept(*other.element_ptr(i)));
+                    }
+                    catch(...)
+                    {
+                        for(std::size_t j=0;j<i;j++)
+                        {
+                            std::destroy_at(element_ptr(j));
+                        }
+                        throw;
+                    }
+                } 
+            }
+
+            size_=other.size_;
+            other.clear();
+        }
+        else
+        {
+            data_=other.data_;
+            capacity_=other.capacity_;
+            size_=other.size_;
+
+            other.data_=reinterpret_cast<T*>(other.buffer);
+            other.capacity_=N;
+            other.size_=0;
+        }
+    }
 
     ~SmallVector()
     {
