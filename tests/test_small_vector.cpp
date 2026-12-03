@@ -38,13 +38,16 @@ struct LifetimeProbe {
 static_assert(std::is_nothrow_default_constructible_v<SmallVector<NoDefault, 3>>);
 static_assert(alignof(SmallVector<OverAligned, 3>) >= alignof(OverAligned));
 
-// 构造操作由元素类型约束。两个赋值操作留到后续阶段。
+// 构造和移动赋值由元素类型约束。拷贝赋值留到后续阶段。
 static_assert(std::is_copy_constructible_v<EmptyVector>);
 static_assert(!std::is_copy_constructible_v<SmallVector<std::unique_ptr<int>, 2>>);
 static_assert(!std::is_copy_assignable_v<EmptyVector>);
 static_assert(std::is_nothrow_move_constructible_v<EmptyVector>);
 static_assert(std::is_nothrow_move_constructible_v<SmallVector<std::unique_ptr<int>, 2>>);
-static_assert(!std::is_move_assignable_v<EmptyVector>);
+static_assert(std::is_nothrow_move_assignable_v<EmptyVector>);
+static_assert(std::is_nothrow_move_assignable_v<SmallVector<std::unique_ptr<int>, 2>>);
+static_assert(std::is_same_v<decltype(std::declval<EmptyVector&>() = std::declval<EmptyVector&&>()),
+                             EmptyVector&>);
 
 static_assert(std::is_same_v<decltype(std::declval<EmptyVector&>().data()), int*>);
 static_assert(std::is_same_v<decltype(std::declval<const EmptyVector&>().data()), const int*>);
@@ -259,6 +262,10 @@ static_assert(!std::is_move_constructible_v<EmplaceVector>);
 static_assert(std::is_move_constructible_v<ThrowingMoveVector>);
 static_assert(!std::is_nothrow_move_constructible_v<ThrowingMoveVector>);
 static_assert(std::is_nothrow_move_constructible_v<SmallVector<NothrowCopyOnly, 2>>);
+static_assert(!std::is_move_assignable_v<EmplaceVector>);
+static_assert(std::is_move_assignable_v<ThrowingMoveVector>);
+static_assert(!std::is_nothrow_move_assignable_v<ThrowingMoveVector>);
+static_assert(std::is_nothrow_move_assignable_v<SmallVector<NothrowCopyOnly, 2>>);
 
 } // namespace
 
@@ -1452,4 +1459,257 @@ TEST_CASE("SmallVector failed inline move destroys the target prefix and leaves 
     }
     CHECK(counts.live == 0);
     CHECK(counts.destroyed == 3);
+}
+
+TEST_CASE("SmallVector move assignment releases the old target and takes ownership of a heap",
+          "[small_vector][move_assignment][lifetime]")
+{
+    GrowthCounts source_counts;
+    GrowthCounts target_counts;
+    {
+        SmallVector<GrowthProbe<true>, 2> source;
+        source.reserve(9);
+        (void)source.emplace_back(source_counts, 10);
+        REQUIRE_FALSE(source.is_inline());
+
+        SmallVector<GrowthProbe<true>, 2> target;
+        SECTION("target starts inline")
+        {
+            REQUIRE(target.is_inline());
+        }
+        SECTION("target already owns its own heap")
+        {
+            target.reserve(7);
+            REQUIRE_FALSE(target.is_inline());
+        }
+        (void)target.emplace_back(target_counts, 20);
+
+        auto* source_heap = source.data();
+        const auto source_capacity = source.capacity();
+
+        // 源虽只有一个元素，仍直接接管它的堆。旧目标堆的释放由泄漏检测补充验证。
+        auto& result = (target = std::move(source));
+
+        CHECK(&result == &target);
+        REQUIRE_FALSE(target.is_inline());
+        REQUIRE(target.data() == source_heap);
+        REQUIRE(target.size() == 1);
+        CHECK(target.capacity() == source_capacity);
+        CHECK(target.data()->value == 10);
+        check_default_state(source);
+        CHECK(source_counts.live == 1);
+        CHECK(source_counts.copy_attempts == 0);
+        CHECK(source_counts.moves == 0);
+        CHECK(source_counts.destroyed == 0);
+        CHECK(target_counts.live == 0);
+        CHECK(target_counts.destroyed == 1);
+    }
+    CHECK(source_counts.live == 0);
+    CHECK(source_counts.destroyed == 1);
+    CHECK(target_counts.destroyed == 1);
+}
+
+TEST_CASE("SmallVector move assignment constructs inline elements over an existing target",
+          "[small_vector][move_assignment][lifetime]")
+{
+    GrowthCounts source_counts;
+    GrowthCounts target_counts;
+    SmallVector<GrowthProbe<true>, 2> source;
+    (void)source.emplace_back(source_counts, 10);
+    (void)source.emplace_back(source_counts, 20);
+    REQUIRE(source.is_inline());
+    const auto* source_buffer = source.data();
+
+    SmallVector<GrowthProbe<true>, 2> target;
+    SECTION("target starts inline")
+    {
+        REQUIRE(target.is_inline());
+    }
+    SECTION("target starts on the heap")
+    {
+        target.reserve(7);
+        REQUIRE_FALSE(target.is_inline());
+    }
+    (void)target.emplace_back(target_counts, 30);
+
+    target = std::move(source);
+
+    // 目标在自己的内联槽构造。目标旧元素与源中已搬迁的旧元素各自析构一次。
+    REQUIRE(target.is_inline());
+    REQUIRE(target.size() == 2);
+    CHECK(target.capacity() == 2);
+    CHECK(target.data() != source_buffer);
+    check_default_state(source);
+    CHECK(source.data() == source_buffer);
+    CHECK(source_counts.live == 2);
+    CHECK(source_counts.moves == 2);
+    CHECK(source_counts.copy_attempts == 0);
+    CHECK(source_counts.destroyed == 2);
+    CHECK(target_counts.live == 0);
+    CHECK(target_counts.destroyed == 1);
+
+    // 借助已验收的 reserve 验证值和顺序，避免把内联 data() 当作 T 数组使用。
+    target.reserve(9);
+    REQUIRE_FALSE(target.is_inline());
+    auto* heap = target.data();
+    REQUIRE(heap != nullptr);
+    CHECK(heap[0].value == 10);
+    CHECK(heap[1].value == 20);
+
+    auto& reused = source.emplace_back(source_counts, 99);
+    CHECK(source.is_inline());
+    CHECK(reused.value == 99);
+}
+
+TEST_CASE("SmallVector move assignment handles both storage modes of an empty source",
+          "[small_vector][move_assignment][lifetime]")
+{
+    GrowthCounts counts;
+    SmallVector<GrowthProbe<true>, 2> source;
+    SECTION("empty inline source")
+    {
+        REQUIRE(source.is_inline());
+    }
+    SECTION("empty source retaining a heap allocation")
+    {
+        source.reserve(9);
+        REQUIRE_FALSE(source.is_inline());
+    }
+    REQUIRE(source.empty());
+    const auto source_was_inline = source.is_inline();
+    const auto source_capacity = source.capacity();
+    const auto* source_address = source.data();
+
+    SmallVector<GrowthProbe<true>, 2> target;
+    target.reserve(7);
+    (void)target.emplace_back(counts, 10);
+
+    // size 为 0 的源仍可能拥有堆。赋值后目标必须释放旧块并接管该堆。
+    target = std::move(source);
+
+    CHECK(target.empty());
+    CHECK(target.is_inline() == source_was_inline);
+    CHECK(target.capacity() == source_capacity);
+    if (source_was_inline) { CHECK(target.data() != source_address); }
+    else { CHECK(target.data() == source_address); }
+    check_default_state(source);
+    CHECK(counts.live == 0);
+    CHECK(counts.destroyed == 1);
+    CHECK(counts.moves == 0);
+    CHECK(counts.copy_attempts == 0);
+}
+
+TEST_CASE("SmallVector self move assignment preserves its storage and elements",
+          "[small_vector][move_assignment][lifetime]")
+{
+    GrowthCounts counts;
+    SmallVector<GrowthProbe<true>, 2> vec;
+    SECTION("inline storage")
+    {
+        REQUIRE(vec.is_inline());
+    }
+    SECTION("heap storage")
+    {
+        vec.reserve(9);
+        REQUIRE_FALSE(vec.is_inline());
+    }
+    auto& element = vec.emplace_back(counts, 42);
+    const auto* address = vec.data();
+    const auto capacity = vec.capacity();
+    const auto inline_mode = vec.is_inline();
+
+    // 通过引用别名触发自移动。自移动检查必须早于任何销毁或释放。
+    auto& alias = vec;
+    auto& result = (vec = std::move(alias));
+
+    CHECK(&result == &vec);
+    REQUIRE(vec.data() == address);
+    REQUIRE(vec.size() == 1);
+    CHECK(vec.capacity() == capacity);
+    CHECK(vec.is_inline() == inline_mode);
+    CHECK(counts.live == 1);
+    REQUIRE(counts.destroyed == 0);
+    CHECK(counts.moves == 0);
+    CHECK(counts.copy_attempts == 0);
+    CHECK(element.value == 42);
+}
+
+TEST_CASE("SmallVector failed inline move assignment leaves a valid source and an empty target",
+          "[small_vector][move_assignment][exception][lifetime]")
+{
+    InlineCounts source_counts;
+    InlineCounts target_counts;
+    {
+        ThrowingMoveVector source;
+        auto& first = source.emplace_back(source_counts, 10);
+        auto& second = source.emplace_back(source_counts, 20, true);
+        const auto* source_buffer = source.data();
+
+        ThrowingMoveVector target;
+        target.reserve(9);
+        REQUIRE_FALSE(target.is_inline());
+        (void)target.emplace_back(target_counts, 30);
+
+        // 第二次移动抛出。旧目标和目标中已构造的前缀各析构一次，源仍拥有两个元素。
+        REQUIRE_THROWS_AS(target = std::move(source), std::runtime_error);
+
+        check_default_state(target);
+        CHECK(target_counts.live == 0);
+        CHECK(target_counts.destroyed == 1);
+        REQUIRE(source.size() == 2);
+        CHECK(source.capacity() == 2);
+        CHECK(source.is_inline());
+        REQUIRE(source.data() == source_buffer);
+        CHECK(first.value == -1);
+        CHECK(second.value == 20);
+        CHECK(source_counts.live == 2);
+        CHECK(source_counts.destroyed == 1);
+
+        auto& reused = target.emplace_back(target_counts, 99);
+        CHECK(target.is_inline());
+        CHECK(reused.value == 99);
+    }
+    CHECK(source_counts.live == 0);
+    CHECK(source_counts.destroyed == 3);
+    CHECK(target_counts.live == 0);
+    CHECK(target_counts.destroyed == 2);
+}
+
+TEST_CASE("SmallVector inline move assignment falls back to copying elements whose moves may throw",
+          "[small_vector][move_assignment][exception][lifetime]")
+{
+    GrowthCounts source_counts;
+    GrowthCounts target_counts;
+    SmallVector<GrowthProbe<false>, 2> source;
+    auto& first = source.emplace_back(source_counts, 10);
+    auto& second = source.emplace_back(source_counts, 20);
+
+    SmallVector<GrowthProbe<false>, 2> target;
+    (void)target.emplace_back(target_counts, 30);
+
+    SECTION("successful copies replace the target")
+    {
+        target = std::move(source);
+        CHECK(target.size() == 2);
+        CHECK(target.is_inline());
+        check_default_state(source);
+        CHECK(source_counts.destroyed == 2);
+    }
+    SECTION("a failed copy leaves source values intact")
+    {
+        source_counts.copies_before_throw = 1;
+        REQUIRE_THROWS_AS(target = std::move(source), std::runtime_error);
+        check_default_state(target);
+        REQUIRE(source.size() == 2);
+        CHECK(first.value == 10);
+        CHECK(second.value == 20);
+        CHECK(source_counts.destroyed == 1);
+    }
+
+    // 源构造策略在两种结果下都选复制。目标旧内容在赋值开始时清理。
+    CHECK(source_counts.copy_attempts == 2);
+    CHECK(source_counts.moves == 0);
+    CHECK(source_counts.live == 2);
+    CHECK(target_counts.live == 0);
+    CHECK(target_counts.destroyed == 1);
 }
