@@ -2,6 +2,9 @@
 
 #include<cstddef>
 #include<limits>
+#include<utility>
+#include<memory>
+#include<new>
 
 namespace mycppcontainer
 {
@@ -23,6 +26,16 @@ public:
 
     SmallVector(SmallVector&& other) noexcept = delete;
 
+    ~SmallVector()
+    {
+        for(std::size_t i=0;i<size_;i++)
+        {
+            std::destroy_at(
+                std::launder(reinterpret_cast<T*>(buffer+i*sizeof(T)))
+            );
+        }
+    }
+
 public:
     std::size_t size() const noexcept { return size_; }
 
@@ -36,6 +49,29 @@ public:
 
     bool is_inline() const noexcept 
     { return static_cast<const void*>(data_)==static_cast<const void*>(buffer); }
+
+public:
+    template<typename... Args>
+    T& emplace_back(Args&&... args)
+    {
+        if(size_==capacity_)
+        {
+            throw std::length_error("SmallVector capacity exceeded");
+        }
+
+        try
+        {
+            auto* ptr=std::construct_at(
+                reinterpret_cast<T*>(buffer+size_*sizeof(T)),std::forward<Args>(args)...
+            );
+            size_++;
+            return *ptr;
+        }
+        catch(...)
+        {
+            throw;
+        }
+    }
 };
 
 }
