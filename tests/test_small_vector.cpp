@@ -118,6 +118,40 @@ static_assert(!noexcept(std::declval<EmplaceVector&>().emplace_back(
     std::declval<InlineCounts&>(), 7)));
 static_assert(std::is_nothrow_destructible_v<EmplaceVector>);
 
+// 通过复制构造的记录检查 push_back(const T&)，不通过 data() 读取元素。
+struct PushCopyProbe {
+    int& last_copied_value;
+    int value;
+    bool throw_on_copy;
+
+    PushCopyProbe(int& last_copied_value, int value, bool throw_on_copy = false)
+        : last_copied_value(last_copied_value), value(value), throw_on_copy(throw_on_copy)
+    {}
+
+    PushCopyProbe(const PushCopyProbe& other)
+        : last_copied_value(other.last_copied_value),
+          value(other.value),
+          throw_on_copy(other.throw_on_copy)
+    {
+        last_copied_value = value;
+        if (throw_on_copy) { throw std::runtime_error("inline copy failed"); }
+    }
+
+    PushCopyProbe(PushCopyProbe&&) = delete;
+};
+
+using CopyPushVector = SmallVector<PushCopyProbe, 2>;
+using MovePushVector = SmallVector<std::unique_ptr<int>, 1>;
+
+static_assert(std::is_same_v<decltype(std::declval<CopyPushVector&>().push_back(
+                                 std::declval<const PushCopyProbe&>())), void>);
+static_assert(std::is_same_v<decltype(std::declval<MovePushVector&>().push_back(
+                                 std::declval<std::unique_ptr<int>&&>())), void>);
+static_assert(std::is_same_v<decltype(std::declval<EmplaceVector&>().pop_back()), void>);
+static_assert(std::is_same_v<decltype(std::declval<EmplaceVector&>().clear()), void>);
+static_assert(noexcept(std::declval<EmplaceVector&>().pop_back()));
+static_assert(noexcept(std::declval<EmplaceVector&>().clear()));
+
 } // namespace
 
 TEST_CASE("SmallVector starts empty and inline for different inline capacities",
@@ -292,4 +326,142 @@ TEST_CASE("SmallVector emplace_back forwards a move-only argument",
     CHECK(value.get() == owned);
     CHECK(vec.size() == 1);
     CHECK(vec.is_inline());
+}
+
+TEST_CASE("SmallVector push_back copies a const lvalue into inline storage",
+          "[small_vector][inline_mutation][push_back]")
+{
+    int last_copied_value = -1;
+    const PushCopyProbe source(last_copied_value, 7);
+    CopyPushVector vec;
+    auto* inline_base = vec.data();
+
+    vec.push_back(source);
+    CHECK(last_copied_value == 7);
+    CHECK(vec.size() == 1);
+    CHECK_FALSE(vec.empty());
+    CHECK(vec.capacity() == 2);
+    CHECK(vec.data() == inline_base);
+    CHECK(vec.is_inline());
+}
+
+TEST_CASE("SmallVector push_back preserves the live prefix when copying throws",
+          "[small_vector][inline_mutation][push_back][exception]")
+{
+    int last_copied_value = -1;
+    const PushCopyProbe source(last_copied_value, 11, true);
+    CopyPushVector vec;
+    auto& first = vec.emplace_back(last_copied_value, 7);
+    auto* inline_base = vec.data();
+
+    // 复制失败不计入 size，原元素仍然存活，下次构造仍可使用尾端空槽。
+    REQUIRE_THROWS_AS(vec.push_back(source), std::runtime_error);
+    REQUIRE(vec.size() == 1);
+    CHECK(last_copied_value == 11);
+    CHECK(first.value == 7);
+    CHECK(vec.capacity() == 2);
+    CHECK(vec.data() == inline_base);
+    CHECK(vec.is_inline());
+
+    auto& second = vec.emplace_back(last_copied_value, 13);
+    CHECK(second.value == 13);
+    CHECK(vec.size() == 2);
+}
+
+TEST_CASE("SmallVector push_back moves a resource and leaves a rejected source alone",
+          "[small_vector][inline_mutation][push_back]")
+{
+    MovePushVector vec;
+    auto source = std::make_unique<int>(7);
+    auto rejected = std::make_unique<int>(11);
+    auto* rejected_resource = rejected.get();
+    auto* inline_base = vec.data();
+
+    vec.push_back(std::move(source));
+    CHECK(source == nullptr);
+    REQUIRE(vec.size() == 1);
+
+    // 移动发生在元素构造中，满容量检查必须先于这一步。
+    REQUIRE_THROWS_AS(vec.push_back(std::move(rejected)), std::length_error);
+    CHECK(rejected.get() == rejected_resource);
+    CHECK(vec.size() == 1);
+    CHECK(vec.capacity() == 1);
+    CHECK(vec.is_inline());
+    CHECK(vec.data() == inline_base);
+}
+
+TEST_CASE("SmallVector pop_back destroys only the last inline element and reuses its slot",
+          "[small_vector][inline_mutation][pop_back][lifetime]")
+{
+    InlineCounts first_counts;
+    InlineCounts tail_counts;
+    {
+        EmplaceVector vec;
+        auto* inline_base = vec.data();
+        auto& first = vec.emplace_back(first_counts, 7);
+        auto& tail = vec.emplace_back(tail_counts, 11);
+        const auto tail_address = reinterpret_cast<std::uintptr_t>(&tail);
+
+        vec.pop_back();
+        REQUIRE(vec.size() == 1);
+        REQUIRE(first_counts.live == 1);
+        CHECK(first_counts.destroyed == 0);
+        CHECK(first.value == 7);
+        REQUIRE(tail_counts.live == 0);
+        CHECK(tail_counts.destroyed == 1);
+        CHECK(vec.capacity() == 3);
+        CHECK(vec.data() == inline_base);
+        CHECK(vec.is_inline());
+
+        // tail 引用已经失效。只比较销毁前记录的地址，不访问被销毁的对象。
+        auto& replacement = vec.emplace_back(tail_counts, 13);
+        CHECK(reinterpret_cast<std::uintptr_t>(&replacement) == tail_address);
+        CHECK(replacement.value == 13);
+        REQUIRE(vec.size() == 2);
+        vec.pop_back();
+        REQUIRE(vec.size() == 1);
+        vec.pop_back();
+        CHECK(vec.empty());
+        CHECK(vec.capacity() == 3);
+        CHECK(vec.data() == inline_base);
+        CHECK(vec.is_inline());
+        CHECK(first_counts.destroyed == 1);
+        CHECK(tail_counts.destroyed == 2);
+    }
+    CHECK(first_counts.live == 0);
+    CHECK(tail_counts.live == 0);
+    CHECK(first_counts.destroyed == 1);
+    CHECK(tail_counts.destroyed == 2);
+}
+
+TEST_CASE("SmallVector clear destroys the live range and retains reusable inline storage",
+          "[small_vector][inline_mutation][clear][lifetime]")
+{
+    InlineCounts counts;
+    {
+        EmplaceVector vec;
+        auto* inline_base = vec.data();
+        (void)vec.emplace_back(counts, 7);
+        (void)vec.emplace_back(counts, 11);
+
+        vec.clear();
+        REQUIRE(vec.empty());
+        CHECK(vec.size() == 0);
+        REQUIRE(counts.live == 0);
+        CHECK(counts.destroyed == 2);
+        CHECK(vec.capacity() == 3);
+        CHECK(vec.data() == inline_base);
+        CHECK(vec.is_inline());
+
+        // 重复清空不能再次销毁旧元素。下一次构造应从首槽位开始。
+        vec.clear();
+        CHECK(counts.destroyed == 2);
+        auto& replacement = vec.emplace_back(counts, 13);
+        CHECK(&replacement == inline_base);
+        CHECK(replacement.value == 13);
+        CHECK(vec.size() == 1);
+    }
+    CHECK(counts.live == 0);
+    CHECK(counts.constructed == 3);
+    CHECK(counts.destroyed == 3);
 }
