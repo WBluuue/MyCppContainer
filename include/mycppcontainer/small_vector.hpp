@@ -42,9 +42,9 @@ private:
         return data_+i;
     }
 
-    //first heap allocate
+    //heap allocate
     template<typename... Args>
-    T& grow_inline(Args&&... args)
+    T& grow(Args&&... args)
     {
         const std::size_t limit=Trait::max_size(alloc);
         if(capacity_>=limit)
@@ -85,6 +85,11 @@ private:
         }
 
         clear();
+
+        if(!is_inline())
+        {
+            Trait::deallocate(alloc,data_,capacity_);
+        }
 
         data_=newData_;
         capacity_=newCapacity_;
@@ -128,14 +133,9 @@ public:
     {
         if(size_==capacity_)
         {
-            if(!is_inline())
-            {
-                throw std::length_error("SmallVector: heap capacity exceeded");
-            }
-
             if constexpr(std::is_copy_constructible_v<T> || std::is_nothrow_move_constructible_v<T>)
             {
-                return grow_inline(std::forward<Args>(args)...);
+                return grow(std::forward<Args>(args)...);
             }
             else
             {

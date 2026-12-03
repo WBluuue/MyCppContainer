@@ -196,6 +196,22 @@ struct GrowthProbe {
     }
 };
 
+// 先越过内联边界，再填满第一块堆存储，使下一次追加只能走堆到堆扩容。
+template<bool NoThrowMove>
+void fill_first_heap(SmallVector<GrowthProbe<NoThrowMove>, 1>& vec, GrowthCounts& counts)
+{
+    (void)vec.emplace_back(counts, 0);
+    (void)vec.emplace_back(counts, 1);
+    REQUIRE_FALSE(vec.is_inline());
+    const auto capacity = vec.capacity();
+    for (std::size_t i = vec.size(); i < capacity; ++i)
+    {
+        (void)vec.emplace_back(counts, static_cast<int>(i));
+    }
+    REQUIRE(vec.size() == capacity);
+    REQUIRE(vec.capacity() == capacity);
+}
+
 } // namespace
 
 TEST_CASE("SmallVector starts empty and inline for different inline capacities",
@@ -675,4 +691,141 @@ TEST_CASE("SmallVector first overflow keeps over-aligned elements aligned",
     CHECK(&tail == heap + 1);
     CHECK(heap[0].value == 7);
     CHECK(tail.value == 11);
+}
+
+TEST_CASE("SmallVector repeatedly grows a full heap without losing move-only elements",
+          "[small_vector][heap_growth]")
+{
+    SmallVector<std::unique_ptr<int>, 1> vec;
+    vec.push_back(std::make_unique<int>(0));
+    vec.push_back(std::make_unique<int>(1));
+    REQUIRE_FALSE(vec.is_inline());
+    REQUIRE(vec.data() != nullptr);
+    const auto first_resource = reinterpret_cast<std::uintptr_t>(vec.data()[0].get());
+
+    for (int round = 0; round < 2; ++round)
+    {
+        const auto old_capacity = vec.capacity();
+        for (std::size_t i = vec.size(); i < old_capacity; ++i)
+        {
+            auto* heap = vec.data();
+            vec.push_back(std::make_unique<int>(static_cast<int>(i)));
+            REQUIRE(vec.data() == heap); // 有空槽时不重新分配。
+        }
+        REQUIRE(vec.size() == old_capacity);
+        // 提交后旧堆已释放，只保留数值地址用于比较。
+        const auto old_address = reinterpret_cast<std::uintptr_t>(vec.data());
+        auto& tail = vec.emplace_back(std::make_unique<int>(static_cast<int>(old_capacity)));
+
+        REQUIRE(vec.size() == old_capacity + 1);
+        REQUIRE(vec.capacity() == old_capacity * 2);
+        REQUIRE_FALSE(vec.is_inline());
+        auto* heap = vec.data();
+        REQUIRE(heap != nullptr);
+        CHECK(reinterpret_cast<std::uintptr_t>(heap) != old_address);
+        CHECK(&tail == heap + old_capacity);
+        for (std::size_t i = 0; i < vec.size(); ++i)
+        {
+            REQUIRE(heap[i] != nullptr);
+            CHECK(*heap[i] == static_cast<int>(i));
+        }
+        CHECK(reinterpret_cast<std::uintptr_t>(heap[0].get()) == first_resource);
+    }
+    // 旧堆释放与当前堆最终释放由 ASan/LSan 补充检查。
+}
+
+TEST_CASE("SmallVector heap growth reads an aliased source before relocating it",
+          "[small_vector][heap_growth][aliasing][lifetime]")
+{
+    GrowthCounts counts;
+    {
+        SmallVector<GrowthProbe<true>, 1> vec;
+        fill_first_heap(vec, counts);
+        const auto old_size = vec.size();
+        const int moved_before = counts.moves;
+        const int copied_before = counts.copy_attempts;
+        const int destroyed_before = counts.destroyed;
+
+        // 搬迁会改写旧元素，因此要先用旧堆上的首元素构造新尾。
+        vec.push_back(vec.data()[0]);
+        REQUIRE(vec.size() == old_size + 1);
+        REQUIRE_FALSE(vec.is_inline());
+        auto* heap = vec.data();
+        REQUIRE(heap != nullptr);
+        for (std::size_t i = 0; i < old_size; ++i)
+        {
+            CHECK(heap[i].value == static_cast<int>(i));
+        }
+        CHECK(heap[old_size].value == 0);
+        CHECK(counts.copy_attempts == copied_before + 1);
+        CHECK(counts.moves == moved_before + static_cast<int>(old_size));
+        CHECK(counts.destroyed == destroyed_before + static_cast<int>(old_size));
+    }
+    CHECK(counts.live == 0);
+}
+
+TEST_CASE("SmallVector heap growth leaves the original heap untouched when the new tail throws",
+          "[small_vector][heap_growth][exception]")
+{
+    GrowthCounts counts;
+    SmallVector<GrowthProbe<true>, 1> vec;
+    fill_first_heap(vec, counts);
+    const auto old_size = vec.size();
+    const auto old_capacity = vec.capacity();
+    auto* heap = vec.data();
+    const auto before = counts;
+
+    REQUIRE_THROWS_AS(vec.emplace_back(counts, 99, true), std::runtime_error);
+    REQUIRE(vec.data() == heap);
+    REQUIRE(vec.size() == old_size);
+    REQUIRE(vec.capacity() == old_capacity);
+    REQUIRE_FALSE(vec.is_inline());
+    REQUIRE(counts.live == before.live);
+    CHECK(counts.copy_attempts == before.copy_attempts);
+    CHECK(counts.moves == before.moves);
+    CHECK(counts.destroyed == before.destroyed);
+    for (std::size_t i = 0; i < old_size; ++i)
+    {
+        CHECK(heap[i].value == static_cast<int>(i));
+    }
+}
+
+TEST_CASE("SmallVector heap growth rolls back a failed copy and keeps the old heap usable",
+          "[small_vector][heap_growth][exception][lifetime]")
+{
+    GrowthCounts counts;
+    {
+        SmallVector<GrowthProbe<false>, 1> vec;
+        fill_first_heap(vec, counts);
+        const auto old_size = vec.size();
+        const auto old_capacity = vec.capacity();
+        auto* old_heap = vec.data();
+        const auto before = counts;
+        counts.copies_before_throw = 1;
+
+        // 第二次复制失败，新堆中只有尾元素和一个副本需要销毁。
+        REQUIRE_THROWS_AS(vec.emplace_back(counts, 99), std::runtime_error);
+        REQUIRE(vec.data() == old_heap);
+        REQUIRE(vec.size() == old_size);
+        REQUIRE(vec.capacity() == old_capacity);
+        REQUIRE_FALSE(vec.is_inline());
+        REQUIRE(counts.live == before.live);
+        CHECK(counts.copy_attempts == before.copy_attempts + 2);
+        CHECK(counts.moves == before.moves);
+        CHECK(counts.destroyed == before.destroyed + 2);
+        for (std::size_t i = 0; i < old_size; ++i)
+        {
+            CHECK(old_heap[i].value == static_cast<int>(i));
+        }
+
+        counts.copies_before_throw = -1;
+        auto& tail = vec.emplace_back(counts, 101);
+        REQUIRE(vec.size() == old_size + 1);
+        CHECK(tail.value == 101);
+        CHECK(counts.copy_attempts == before.copy_attempts + 2 + static_cast<int>(old_size));
+        CHECK(counts.moves == before.moves);
+        CHECK(counts.live == before.live + 1);
+        CHECK(counts.destroyed == before.destroyed + 2 + static_cast<int>(old_size));
+    }
+    CHECK(counts.live == 0);
 }
