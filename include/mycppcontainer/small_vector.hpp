@@ -66,7 +66,7 @@ private:
             throw;
         }
 
-        for(std::size_t i=0;i<size_;++i)
+        for(std::size_t i=0;i<size_;i++)
         {
             try
             {
@@ -74,7 +74,7 @@ private:
             }
             catch(...)
             {
-                for(std::size_t j=0;j<i;++j)
+                for(std::size_t j=0;j<i;j++)
                 {
                     Trait::destroy(alloc,newData_+j);
                 }
@@ -85,7 +85,6 @@ private:
         }
 
         clear();
-
         if(!is_inline())
         {
             Trait::deallocate(alloc,data_,capacity_);
@@ -128,6 +127,68 @@ public:
     { return static_cast<const void*>(data_)==static_cast<const void*>(buffer); }
 
 public:
+    void reserve(std::size_t n)
+    {
+        //more than limit
+        if(n>Trait::max_size(alloc))
+        {
+            throw std::length_error("Vector: reserve exceeds max_size");
+        }
+
+        //not enough -> allocate
+        if(n>capacity_)
+        {
+            if constexpr(std::is_copy_constructible_v<T> || std::is_nothrow_move_constructible_v<T>)
+            {
+                T* newData_=Trait::allocate(alloc,n);
+                std::size_t oldSize_=size_;
+
+                for(std::size_t i=0;i<size_;i++)
+                {
+                    try
+                    {
+                        Trait::construct(alloc,newData_+i,std::move_if_noexcept(*(element_ptr(i))));   
+                    }
+                    catch(...)
+                    {
+                        for(std::size_t j=0;j<i;j++)
+                        {
+                            Trait::destroy(alloc,newData_+j);
+                        }
+                        Trait::deallocate(alloc,newData_,n);
+                        throw;
+                    }
+                }
+                
+                clear();
+                if(!is_inline())
+                {
+                    Trait::deallocate(alloc,data_,capacity_);
+                }
+
+                data_=newData_;
+                size_=oldSize_;
+                capacity_=n;
+            }
+            else if(empty())
+            {
+                T* newData_=Trait::allocate(alloc,n);
+
+                if(!is_inline())
+                {
+                    Trait::deallocate(alloc,data_,capacity_);
+                }
+
+                data_=newData_;
+                capacity_=n;
+            }
+            else
+            {
+                throw std::length_error("SmallVector: inline capacity exceeded for this element type");
+            }
+        }
+    }
+
     template<typename... Args>
     T& emplace_back(Args&&... args)
     {

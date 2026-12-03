@@ -1030,3 +1030,24 @@ TEST_CASE("SmallVector reserve rejects a request beyond the allocator limit",
     CHECK(vec.is_inline());
     CHECK(element.value == 42);
 }
+
+TEST_CASE("SmallVector reserve replaces an empty heap for an immovable type",
+          "[small_vector][reserve][lifetime]")
+{
+    InlineCounts counts;
+    SmallVector<InlineElement, 2> vec;
+    vec.reserve(9);
+    REQUIRE_FALSE(vec.is_inline());
+    REQUIRE(vec.empty());
+    REQUIRE(vec.capacity() >= 9);
+
+    // 两次预留之间没有活对象，但旧堆块仍归容器所有，由泄漏检测检查它是否释放。
+    const auto requested = vec.capacity() + 1;
+    vec.reserve(requested);
+
+    CHECK(vec.capacity() >= requested);
+    CHECK(vec.empty());
+    CHECK_FALSE(vec.is_inline());
+    CHECK(counts.attempts == 0);
+    CHECK(counts.destroyed == 0);
+}
