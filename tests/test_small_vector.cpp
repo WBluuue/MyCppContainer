@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <type_traits>
@@ -828,4 +829,204 @@ TEST_CASE("SmallVector heap growth rolls back a failed copy and keeps the old he
         CHECK(counts.destroyed == before.destroyed + 2 + static_cast<int>(old_size));
     }
     CHECK(counts.live == 0);
+}
+
+TEST_CASE("SmallVector reserve within capacity preserves storage and live elements",
+          "[small_vector][reserve][lifetime]")
+{
+    GrowthCounts counts;
+    SmallVector<GrowthProbe<false>, 2> vec;
+    (void)vec.emplace_back(counts, 10);
+    static_assert(std::is_same_v<decltype(vec.reserve(0)), void>);
+
+    SECTION("inline storage")
+    {
+        REQUIRE(vec.is_inline());
+    }
+    SECTION("heap storage")
+    {
+        (void)vec.emplace_back(counts, 20);
+        (void)vec.emplace_back(counts, 30);
+        REQUIRE_FALSE(vec.is_inline());
+    }
+
+    const auto address = reinterpret_cast<std::uintptr_t>(vec.data());
+    const auto size = vec.size();
+    const auto capacity = vec.capacity();
+    const auto inline_mode = vec.is_inline();
+    const auto before = counts;
+    counts.copies_before_throw = 0;
+
+    // 小于或等于现有容量时，连一次可能抛异常的复制都不应发生。
+    vec.reserve(0);
+    vec.reserve(capacity - 1);
+    vec.reserve(capacity);
+
+    CHECK(reinterpret_cast<std::uintptr_t>(vec.data()) == address);
+    CHECK(vec.size() == size);
+    CHECK(vec.capacity() == capacity);
+    CHECK(vec.is_inline() == inline_mode);
+    CHECK(counts.live == before.live);
+    CHECK(counts.copy_attempts == before.copy_attempts);
+    CHECK(counts.moves == before.moves);
+    CHECK(counts.destroyed == before.destroyed);
+}
+
+TEST_CASE("SmallVector reserve can prepare raw slots for an empty immovable type",
+          "[small_vector][reserve][lifetime]")
+{
+    InlineCounts counts;
+    {
+        SmallVector<InlineElement, 2> vec;
+
+        // 空容器无需搬迁元素，即使 T 无法默认构造、复制或移动。
+        vec.reserve(9);
+        CHECK(vec.empty());
+        CHECK(vec.size() == 0);
+        REQUIRE(vec.capacity() >= 9);
+        REQUIRE_FALSE(vec.is_inline());
+        CHECK(counts.attempts == 0);
+        CHECK(counts.live == 0);
+        CHECK(counts.destroyed == 0);
+
+        auto* heap = vec.data();
+        auto& element = vec.emplace_back(counts, 42);
+        CHECK(&element == heap);
+        CHECK(element.value == 42);
+        CHECK(counts.attempts == 1);
+
+        // 有活对象后，超出现有容量的 reserve 需要搬迁，应拒绝本次请求。
+        const auto capacity = vec.capacity();
+        REQUIRE_THROWS_AS(vec.reserve(capacity + 1), std::length_error);
+        REQUIRE(vec.data() == heap);
+        CHECK(vec.size() == 1);
+        CHECK(vec.capacity() == capacity);
+        CHECK(element.value == 42);
+        CHECK(counts.attempts == 1);
+        CHECK(counts.live == 1);
+        CHECK(counts.destroyed == 0);
+    }
+    CHECK(counts.live == 0);
+    CHECK(counts.destroyed == 1);
+}
+
+TEST_CASE("SmallVector reserve moves inline resources to the requested heap capacity",
+          "[small_vector][reserve]")
+{
+    SmallVector<std::unique_ptr<int>, 3> vec;
+    auto& first = vec.emplace_back(std::make_unique<int>(10));
+    (void)vec.emplace_back(std::make_unique<int>(20));
+    const auto resource = reinterpret_cast<std::uintptr_t>(first.get());
+    REQUIRE(vec.is_inline());
+
+    // 请求超过自动翻倍的容量，且当前内联缓冲区仍有空位。
+    vec.reserve(9);
+
+    REQUIRE(vec.size() == 2);
+    CHECK(vec.capacity() >= 9);
+    REQUIRE_FALSE(vec.is_inline());
+    auto* heap = vec.data();
+    REQUIRE(heap != nullptr);
+    REQUIRE(heap[0] != nullptr);
+    REQUIRE(heap[1] != nullptr);
+    CHECK(*heap[0] == 10);
+    CHECK(*heap[1] == 20);
+    CHECK(reinterpret_cast<std::uintptr_t>(heap[0].get()) == resource);
+}
+
+TEST_CASE("SmallVector reserve grows a heap with spare capacity without appending",
+          "[small_vector][reserve][lifetime]")
+{
+    GrowthCounts counts;
+    {
+        SmallVector<GrowthProbe<true>, 2> vec;
+        (void)vec.emplace_back(counts, 10);
+        (void)vec.emplace_back(counts, 20);
+        (void)vec.emplace_back(counts, 30);
+        REQUIRE_FALSE(vec.is_inline());
+        REQUIRE(vec.size() == 3);
+        REQUIRE(vec.size() < vec.capacity());
+        const auto size = vec.size();
+        const auto requested = vec.capacity() + 5;
+        const auto old_address = reinterpret_cast<std::uintptr_t>(vec.data());
+        const auto before = counts;
+
+        vec.reserve(requested);
+
+        REQUIRE(vec.size() == size);
+        CHECK(vec.capacity() >= requested);
+        REQUIRE_FALSE(vec.is_inline());
+        auto* heap = vec.data();
+        REQUIRE(heap != nullptr);
+        CHECK(reinterpret_cast<std::uintptr_t>(heap) != old_address);
+        CHECK(heap[0].value == 10);
+        CHECK(heap[1].value == 20);
+        CHECK(heap[2].value == 30);
+        // 只搬迁现存元素，旧堆块由泄漏检测补充验证。
+        CHECK(counts.live == before.live);
+        CHECK(counts.moves == before.moves + static_cast<int>(size));
+        CHECK(counts.copy_attempts == before.copy_attempts);
+        CHECK(counts.destroyed == before.destroyed + static_cast<int>(size));
+    }
+    CHECK(counts.live == 0);
+}
+
+TEST_CASE("SmallVector reserve rolls back a partial copy and can retry",
+          "[small_vector][reserve][exception][lifetime]")
+{
+    GrowthCounts counts;
+    {
+        SmallVector<GrowthProbe<false>, 3> vec;
+        auto& first = vec.emplace_back(counts, 10);
+        auto& second = vec.emplace_back(counts, 20);
+        const auto* address = vec.data();
+        const auto capacity = vec.capacity();
+        const auto before = counts;
+        counts.copies_before_throw = 1;
+
+        // 第二次复制抛出后，只有第一个副本需要销毁。
+        REQUIRE_THROWS_AS(vec.reserve(9), std::runtime_error);
+        REQUIRE(vec.data() == address);
+        REQUIRE(vec.size() == 2);
+        REQUIRE(vec.capacity() == capacity);
+        REQUIRE(vec.is_inline());
+        CHECK(first.value == 10);
+        CHECK(second.value == 20);
+        CHECK(counts.live == before.live);
+        CHECK(counts.copy_attempts == before.copy_attempts + 2);
+        CHECK(counts.moves == before.moves);
+        CHECK(counts.destroyed == before.destroyed + 1);
+
+        counts.copies_before_throw = -1;
+        vec.reserve(9);
+        REQUIRE(vec.size() == 2);
+        CHECK(vec.capacity() >= 9);
+        REQUIRE_FALSE(vec.is_inline());
+        auto* heap = vec.data();
+        REQUIRE(heap != nullptr);
+        CHECK(heap[0].value == 10);
+        CHECK(heap[1].value == 20);
+        CHECK(counts.live == before.live);
+        CHECK(counts.copy_attempts == before.copy_attempts + 4);
+        CHECK(counts.moves == before.moves);
+        CHECK(counts.destroyed == before.destroyed + 3);
+    }
+    CHECK(counts.live == 0);
+}
+
+TEST_CASE("SmallVector reserve rejects a request beyond the allocator limit",
+          "[small_vector][reserve][exception]")
+{
+    SmallVector<OverAligned, 2> vec;
+    auto& element = vec.emplace_back(OverAligned{42});
+    const auto* address = vec.data();
+
+    // 元素占用多个字节，size_t 的最大值一定超出 allocator 的元素数量上限。
+    REQUIRE_THROWS_AS(vec.reserve(std::numeric_limits<std::size_t>::max()), std::length_error);
+
+    REQUIRE(vec.data() == address);
+    REQUIRE(vec.size() == 1);
+    CHECK(vec.capacity() == 2);
+    CHECK(vec.is_inline());
+    CHECK(element.value == 42);
 }
