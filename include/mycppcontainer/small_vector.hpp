@@ -32,6 +32,11 @@ private:
         return reinterpret_cast<T*>(buffer+i*sizeof(T));
     }
 
+    const T* inline_slot(std::size_t i) const noexcept
+    {
+        return reinterpret_cast<const T*>(buffer+i*sizeof(T));
+    }   
+
     //return element pointer
     T* element_ptr(std::size_t i) noexcept
     {
@@ -41,6 +46,15 @@ private:
         }
         return data_+i;
     }
+
+    const T* element_ptr(std::size_t i) const noexcept
+    {
+        if(is_inline())
+        {
+            return std::launder(inline_slot(i));
+        }
+        return data_+i;
+    }   
 
     //heap allocate
     template<typename... Args>
@@ -99,7 +113,52 @@ private:
 public:
     SmallVector() noexcept = default;
 
-    SmallVector(const SmallVector& other) noexcept = delete;
+    SmallVector(const SmallVector& other)
+        requires std::is_copy_constructible_v<T>
+    {
+        if(other.size_<=N)
+        {
+            for(std::size_t i=0;i<other.size_;i++)
+            {
+                try
+                {
+                    std::construct_at(inline_slot(i),*other.element_ptr(i));
+                }
+                catch(...)
+                {
+                    for(std::size_t j=0;j<i;j++)
+                    {
+                        std::destroy_at(element_ptr(j));
+                    }
+                    throw;
+                }
+            }
+            size_=other.size_;
+        }
+        else
+        {
+            data_=Trait::allocate(alloc,other.capacity_);
+            for(std::size_t i=0;i<other.size_;i++)
+            {
+                try
+                {
+                    std::construct_at(data_+i,*other.element_ptr(i));
+                }
+                catch(...)
+                {
+                    for(std::size_t j=0;j<i;j++)
+                    {
+                        std::destroy_at(data_+j);
+                    }
+                    Trait::deallocate(alloc,data_,other.capacity_);
+                    data_=reinterpret_cast<T*>(buffer);
+                    throw;
+                }
+            }
+            capacity_=other.capacity_;
+            size_=other.size_;
+        }
+    }
 
     SmallVector(SmallVector&& other) noexcept = delete;
 
