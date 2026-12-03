@@ -38,8 +38,9 @@ struct LifetimeProbe {
 static_assert(std::is_nothrow_default_constructible_v<SmallVector<NoDefault, 3>>);
 static_assert(alignof(SmallVector<OverAligned, 3>) >= alignof(OverAligned));
 
-// 本轮显式禁用拷贝和移动，避免成员级操作把内联指针留在源对象中。
-static_assert(!std::is_copy_constructible_v<EmptyVector>);
+// 本轮只开放拷贝构造，并在类型层面拒绝不可拷贝的元素。
+static_assert(std::is_copy_constructible_v<EmptyVector>);
+static_assert(!std::is_copy_constructible_v<SmallVector<std::unique_ptr<int>, 2>>);
 static_assert(!std::is_copy_assignable_v<EmptyVector>);
 static_assert(!std::is_move_constructible_v<EmptyVector>);
 static_assert(!std::is_move_assignable_v<EmptyVector>);
@@ -1050,4 +1051,182 @@ TEST_CASE("SmallVector reserve replaces an empty heap for an immovable type",
     CHECK_FALSE(vec.is_inline());
     CHECK(counts.attempts == 0);
     CHECK(counts.destroyed == 0);
+}
+
+TEST_CASE("SmallVector copy construction of an empty source uses local inline storage",
+          "[small_vector][copy_construction][lifetime]")
+{
+    GrowthCounts counts;
+    SmallVector<GrowthProbe<true>, 2> source;
+
+    SECTION("inline source")
+    {
+        REQUIRE(source.is_inline());
+    }
+    SECTION("empty source retaining a heap allocation")
+    {
+        source.reserve(9);
+        REQUIRE_FALSE(source.is_inline());
+    }
+
+    const auto* source_address = source.data();
+    const auto source_capacity = source.capacity();
+    const auto source_inline = source.is_inline();
+    REQUIRE(source.empty());
+
+    // 容量是源对象的存储状态，拷贝空容器无需拷贝其备用空间或构造 T。
+    const auto copy = std::as_const(source);
+    check_default_state(copy);
+    CHECK(copy.data() != source_address);
+    CHECK(source.data() == source_address);
+    CHECK(source.capacity() == source_capacity);
+    CHECK(source.is_inline() == source_inline);
+    CHECK(source.empty());
+    CHECK(counts.live == 0);
+    CHECK(counts.copy_attempts == 0);
+    CHECK(counts.moves == 0);
+    CHECK(counts.destroyed == 0);
+}
+
+TEST_CASE("SmallVector copy construction copies inline elements with deleted move constructors",
+          "[small_vector][copy_construction]")
+{
+    int first_copied = -1;
+    int second_copied = -1;
+    SmallVector<PushCopyProbe, 3> source;
+    auto& first = source.emplace_back(first_copied, 10);
+    auto& second = source.emplace_back(second_copied, 20);
+    REQUIRE(source.is_inline());
+
+    // 通过两个复制记录验证源值，避免把内联 data() 当作元素数组访问。
+    const auto copy = std::as_const(source);
+    CHECK(copy.size() == 2);
+    CHECK(copy.capacity() == 3);
+    CHECK(copy.is_inline());
+    CHECK(copy.data() != source.data());
+    CHECK(first_copied == 10);
+    CHECK(second_copied == 20);
+    CHECK(first.value == 10);
+    CHECK(second.value == 20);
+    CHECK(source.size() == 2);
+}
+
+TEST_CASE("SmallVector copy construction fits a small heap-backed source into inline storage",
+          "[small_vector][copy_construction][lifetime]")
+{
+    GrowthCounts counts;
+    SmallVector<GrowthProbe<true>, 2> source;
+    source.reserve(9);
+    (void)source.emplace_back(counts, 10);
+    (void)source.emplace_back(counts, 20);
+    REQUIRE_FALSE(source.is_inline());
+    auto* source_heap = source.data();
+    const auto source_capacity = source.capacity();
+
+    {
+        // size == N 时目标可以用自己的内联槽，源容器继续持有原来的堆块。
+        const auto copy = std::as_const(source);
+        CHECK(copy.size() == 2);
+        CHECK(copy.capacity() == 2);
+        CHECK(copy.is_inline());
+        CHECK(copy.data() != source_heap);
+        CHECK(counts.copy_attempts == 2);
+        CHECK(counts.moves == 0);
+        CHECK(counts.live == 4);
+    }
+
+    REQUIRE(source.data() == source_heap);
+    REQUIRE(source.size() == 2);
+    CHECK(source.capacity() == source_capacity);
+    CHECK_FALSE(source.is_inline());
+    CHECK(source_heap[0].value == 10);
+    CHECK(source_heap[1].value == 20);
+    CHECK(counts.live == 2);
+    CHECK(counts.destroyed == 2);
+}
+
+TEST_CASE("SmallVector copy construction gives a large copy its own heap",
+          "[small_vector][copy_construction][lifetime]")
+{
+    GrowthCounts counts;
+    {
+        SmallVector<GrowthProbe<true>, 2> source;
+        source.reserve(9);
+        (void)source.emplace_back(counts, 10);
+        (void)source.emplace_back(counts, 20);
+        (void)source.emplace_back(counts, 30);
+        REQUIRE_FALSE(source.is_inline());
+        REQUIRE(source.size() == 3);
+        auto* source_heap = source.data();
+
+        {
+            auto copy = std::as_const(source);
+            REQUIRE(copy.size() == 3);
+            CHECK(copy.capacity() >= copy.size());
+            REQUIRE_FALSE(copy.is_inline());
+            auto* copy_heap = copy.data();
+            REQUIRE(copy_heap != nullptr);
+            REQUIRE(copy_heap != source_heap);
+            CHECK(copy_heap[0].value == 10);
+            CHECK(copy_heap[1].value == 20);
+            CHECK(copy_heap[2].value == 30);
+            CHECK(counts.copy_attempts == 3);
+            CHECK(counts.moves == 0);
+            CHECK(counts.live == 6);
+
+            // 修改目标元素只能影响目标，源元素的生命周期也独立。
+            copy_heap[0].value = 99;
+            CHECK(source_heap[0].value == 10);
+        }
+
+        REQUIRE(source.data() == source_heap);
+        REQUIRE(source.size() == 3);
+        CHECK(source_heap[0].value == 10);
+        CHECK(counts.live == 3);
+        CHECK(counts.destroyed == 3);
+    }
+    CHECK(counts.live == 0);
+    CHECK(counts.destroyed == 6);
+}
+
+TEST_CASE("SmallVector copy construction destroys only the successful prefix if copying throws",
+          "[small_vector][copy_construction][exception][lifetime]")
+{
+    using ProbeVector = SmallVector<GrowthProbe<true>, 2>;
+    GrowthCounts counts;
+    {
+        ProbeVector source;
+
+        SECTION("inline destination")
+        {
+            REQUIRE(source.is_inline());
+        }
+        SECTION("heap destination")
+        {
+            source.reserve(9);
+            (void)source.emplace_back(counts, 5);
+            REQUIRE_FALSE(source.is_inline());
+        }
+
+        auto& first = source.emplace_back(counts, 10);
+        auto& second = source.emplace_back(counts, 20);
+        const auto* source_address = source.data();
+        const auto source_size = source.size();
+        const auto source_capacity = source.capacity();
+        counts.copies_before_throw = 1;
+
+        // 第二次复制抛出。只销毁第一个目标对象，堆分支还需要释放目标块。
+        REQUIRE_THROWS_AS(ProbeVector(std::as_const(source)), std::runtime_error);
+
+        REQUIRE(source.data() == source_address);
+        REQUIRE(source.size() == source_size);
+        CHECK(source.capacity() == source_capacity);
+        CHECK(first.value == 10);
+        CHECK(second.value == 20);
+        CHECK(counts.copy_attempts == 2);
+        CHECK(counts.moves == 0);
+        CHECK(counts.live == static_cast<int>(source_size));
+        CHECK(counts.destroyed == 1);
+    }
+    CHECK(counts.live == 0);
 }
