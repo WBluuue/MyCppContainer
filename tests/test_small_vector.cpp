@@ -152,6 +152,50 @@ static_assert(std::is_same_v<decltype(std::declval<EmplaceVector&>().clear()), v
 static_assert(noexcept(std::declval<EmplaceVector&>().pop_back()));
 static_assert(noexcept(std::declval<EmplaceVector&>().clear()));
 
+struct GrowthCounts {
+    int live = 0;
+    int destroyed = 0;
+    int copy_attempts = 0;
+    int moves = 0;
+    int copies_before_throw = -1;
+};
+
+// 搬迁可选择复制或移动。移动会改写源值，因此也能检验自引用追加的顺序。
+template<bool NoThrowMove>
+struct GrowthProbe {
+    GrowthCounts& counts;
+    int value;
+
+    GrowthProbe(GrowthCounts& counts, int value, bool throw_on_construct = false)
+        : counts(counts), value(value)
+    {
+        if (throw_on_construct) { throw std::runtime_error("new tail failed"); }
+        ++counts.live;
+    }
+
+    GrowthProbe(const GrowthProbe& other) : counts(other.counts), value(other.value)
+    {
+        ++counts.copy_attempts;
+        if (counts.copies_before_throw == 0) { throw std::runtime_error("relocation copy failed"); }
+        if (counts.copies_before_throw > 0) { --counts.copies_before_throw; }
+        ++counts.live;
+    }
+
+    GrowthProbe(GrowthProbe&& other) noexcept(NoThrowMove)
+        : counts(other.counts), value(other.value)
+    {
+        ++counts.moves;
+        other.value = -1;
+        ++counts.live;
+    }
+
+    ~GrowthProbe() noexcept
+    {
+        --counts.live;
+        ++counts.destroyed;
+    }
+};
+
 } // namespace
 
 TEST_CASE("SmallVector starts empty and inline for different inline capacities",
@@ -238,7 +282,7 @@ TEST_CASE("SmallVector emplace_back constructs in place and destroys only the li
     CHECK(counts.destroyed == 2);
 }
 
-TEST_CASE("SmallVector rejects an append to full inline storage before constructing",
+TEST_CASE("SmallVector rejects overflow for an immovable element before constructing",
           "[small_vector][inline_emplace][full]")
 {
     InlineCounts counts;
@@ -246,7 +290,7 @@ TEST_CASE("SmallVector rejects an append to full inline storage before construct
     auto& first = vec.emplace_back(counts, 7);
     auto* inline_base = vec.data();
 
-    // 仅在增长阶段到来前拒绝溢出。满容量判断应早于元素构造。
+    // 有剩余槽位时仍可原地构造。满容量后，既不能拷贝也不能移动的 T 无法搬迁。
     REQUIRE_THROWS_AS(vec.emplace_back(counts, 11), std::length_error);
     CHECK(counts.attempts == 1);
     CHECK(counts.live == 1);
@@ -368,26 +412,31 @@ TEST_CASE("SmallVector push_back preserves the live prefix when copying throws",
     CHECK(vec.size() == 2);
 }
 
-TEST_CASE("SmallVector push_back moves a resource and leaves a rejected source alone",
-          "[small_vector][inline_mutation][push_back]")
+TEST_CASE("SmallVector push_back preserves move-only resources across first overflow",
+          "[small_vector][inline_to_heap][push_back]")
 {
     MovePushVector vec;
     auto source = std::make_unique<int>(7);
-    auto rejected = std::make_unique<int>(11);
-    auto* rejected_resource = rejected.get();
+    auto extra = std::make_unique<int>(11);
+    auto* first_resource = source.get();
+    auto* second_resource = extra.get();
     auto* inline_base = vec.data();
 
     vec.push_back(std::move(source));
     CHECK(source == nullptr);
     REQUIRE(vec.size() == 1);
+    REQUIRE(vec.is_inline());
 
-    // 移动发生在元素构造中，满容量检查必须先于这一步。
-    REQUIRE_THROWS_AS(vec.push_back(std::move(rejected)), std::length_error);
-    CHECK(rejected.get() == rejected_resource);
-    CHECK(vec.size() == 1);
-    CHECK(vec.capacity() == 1);
-    CHECK(vec.is_inline());
-    CHECK(vec.data() == inline_base);
+    // 堆上两项都已构造，此处只通过堆数组读取存活元素。
+    vec.push_back(std::move(extra));
+    CHECK(extra == nullptr);
+    REQUIRE(vec.size() == 2);
+    REQUIRE_FALSE(vec.is_inline());
+    REQUIRE(vec.data() != nullptr);
+    REQUIRE(vec.data() != inline_base);
+    CHECK(vec.capacity() >= 2);
+    CHECK(vec.data()[0].get() == first_resource);
+    CHECK(vec.data()[1].get() == second_resource);
 }
 
 TEST_CASE("SmallVector pop_back destroys only the last inline element and reuses its slot",
@@ -464,4 +513,166 @@ TEST_CASE("SmallVector clear destroys the live range and retains reusable inline
     CHECK(counts.live == 0);
     CHECK(counts.constructed == 3);
     CHECK(counts.destroyed == 3);
+}
+
+TEST_CASE("SmallVector first overflow copies when moving may throw and keeps heap storage on clear",
+          "[small_vector][inline_to_heap][lifetime]")
+{
+    GrowthCounts counts;
+    {
+        SmallVector<GrowthProbe<false>, 2> vec;
+        auto* inline_base = vec.data();
+        (void)vec.emplace_back(counts, 7);
+        (void)vec.emplace_back(counts, 11);
+        REQUIRE(vec.is_inline());
+
+        auto& tail = vec.emplace_back(counts, 13);
+        REQUIRE(vec.size() == 3);
+        REQUIRE_FALSE(vec.is_inline());
+        auto* heap = vec.data();
+        REQUIRE(heap != nullptr);
+        REQUIRE(heap != inline_base);
+        const auto heap_capacity = vec.capacity();
+        CHECK(heap_capacity >= 3);
+        CHECK(heap[0].value == 7);
+        CHECK(heap[1].value == 11);
+        CHECK(&tail == heap + 2);
+        CHECK(tail.value == 13);
+        CHECK(counts.copy_attempts == 2);
+        CHECK(counts.moves == 0);
+        CHECK(counts.live == 3);
+        CHECK(counts.destroyed == 2); // 原内联元素在提交迁移前销毁。
+
+        vec.pop_back();
+        REQUIRE(vec.size() == 2);
+        REQUIRE(counts.live == 2);
+        CHECK(counts.destroyed == 3);
+        CHECK(heap[1].value == 11);
+        REQUIRE(vec.data() == heap);
+        auto& replacement = vec.emplace_back(counts, 17);
+        CHECK(&replacement == heap + 2);
+        CHECK(replacement.value == 17);
+
+        vec.clear();
+        REQUIRE(vec.empty());
+        REQUIRE(counts.live == 0);
+        CHECK(counts.destroyed == 6);
+        CHECK(vec.capacity() == heap_capacity);
+        CHECK_FALSE(vec.is_inline());
+        REQUIRE(vec.data() == heap);
+
+        auto& first_after_clear = vec.emplace_back(counts, 19);
+        CHECK(&first_after_clear == heap);
+        CHECK(first_after_clear.value == 19);
+        CHECK(counts.live == 1);
+    }
+    CHECK(counts.live == 0);
+    CHECK(counts.destroyed == 7);
+    // 计数只验证元素生命周期，堆存储有无泄漏由 ASan/LSan 补充检查。
+}
+
+TEST_CASE("SmallVector first overflow reads a self-referenced value before moving the source",
+          "[small_vector][inline_to_heap][aliasing]")
+{
+    GrowthCounts counts;
+    {
+        SmallVector<GrowthProbe<true>, 2> vec;
+        auto& first = vec.emplace_back(counts, 7);
+        (void)vec.emplace_back(counts, 11);
+        REQUIRE(vec.is_inline());
+
+        // 传入自己的首元素。迁移后旧引用失效，后面只读新堆上的元素。
+        vec.push_back(first);
+        REQUIRE(vec.size() == 3);
+        REQUIRE_FALSE(vec.is_inline());
+        auto* heap = vec.data();
+        REQUIRE(heap != nullptr);
+        CHECK(heap[0].value == 7);
+        CHECK(heap[1].value == 11);
+        CHECK(heap[2].value == 7);
+        CHECK(counts.copy_attempts == 1); // 只复制用于追加的实参。
+        CHECK(counts.moves == 2);
+        CHECK(counts.destroyed == 2);
+    }
+    CHECK(counts.live == 0);
+    CHECK(counts.destroyed == 5);
+}
+
+TEST_CASE("SmallVector first overflow leaves inline elements untouched when tail construction fails",
+          "[small_vector][inline_to_heap][exception]")
+{
+    GrowthCounts counts;
+    SmallVector<GrowthProbe<true>, 2> vec;
+    auto* inline_base = vec.data();
+    auto& first = vec.emplace_back(counts, 7);
+    auto& second = vec.emplace_back(counts, 11);
+
+    REQUIRE_THROWS_AS(vec.emplace_back(counts, 13, true), std::runtime_error);
+    REQUIRE(vec.is_inline());
+    REQUIRE(vec.size() == 2);
+    REQUIRE(counts.live == 2);
+    CHECK(vec.data() == inline_base);
+    CHECK(vec.capacity() == 2);
+    CHECK(counts.copy_attempts == 0);
+    CHECK(counts.moves == 0);
+    CHECK(counts.destroyed == 0);
+    CHECK(first.value == 7);
+    CHECK(second.value == 11);
+}
+
+TEST_CASE("SmallVector first overflow rolls back a partially copied heap range",
+          "[small_vector][inline_to_heap][exception][lifetime]")
+{
+    GrowthCounts counts;
+    {
+        SmallVector<GrowthProbe<false>, 2> vec;
+        auto* inline_base = vec.data();
+        auto& first = vec.emplace_back(counts, 7);
+        auto& second = vec.emplace_back(counts, 11);
+        counts.copies_before_throw = 1;
+
+        // 尾元素和第一个搬迁副本已经构造，第二次复制失败。
+        REQUIRE_THROWS_AS(vec.emplace_back(counts, 13), std::runtime_error);
+        REQUIRE(vec.is_inline());
+        REQUIRE(vec.size() == 2);
+        REQUIRE(counts.live == 2);
+        CHECK(vec.data() == inline_base);
+        CHECK(vec.capacity() == 2);
+        CHECK(counts.copy_attempts == 2);
+        CHECK(counts.moves == 0);
+        CHECK(counts.destroyed == 2);
+        CHECK(first.value == 7);
+        CHECK(second.value == 11);
+
+        counts.copies_before_throw = -1;
+        auto& tail = vec.emplace_back(counts, 17);
+        CHECK(tail.value == 17);
+        CHECK(vec.size() == 3);
+        CHECK_FALSE(vec.is_inline());
+        CHECK(counts.live == 3);
+        CHECK(counts.destroyed == 4);
+    }
+    CHECK(counts.live == 0);
+    CHECK(counts.destroyed == 7);
+}
+
+TEST_CASE("SmallVector first overflow keeps over-aligned elements aligned",
+          "[small_vector][inline_to_heap][alignment]")
+{
+    SmallVector<OverAligned, 1> vec;
+    auto* inline_base = vec.data();
+    vec.emplace_back().value = 7;
+    auto& tail = vec.emplace_back();
+    tail.value = 11;
+
+    REQUIRE(vec.size() == 2);
+    REQUIRE_FALSE(vec.is_inline());
+    auto* heap = vec.data();
+    REQUIRE(heap != nullptr);
+    REQUIRE(heap != inline_base);
+    CHECK(reinterpret_cast<std::uintptr_t>(heap) % alignof(OverAligned) == 0);
+    CHECK(reinterpret_cast<std::uintptr_t>(&tail) % alignof(OverAligned) == 0);
+    CHECK(&tail == heap + 1);
+    CHECK(heap[0].value == 7);
+    CHECK(tail.value == 11);
 }
