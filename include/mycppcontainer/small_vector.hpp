@@ -5,6 +5,8 @@
 #include<utility>
 #include<memory>
 #include<new>
+#include<stdexcept>
+#include<type_traits>
 
 namespace mycppcontainer
 {
@@ -19,6 +21,77 @@ private:
     std::size_t size_{0};
     std::size_t capacity_{N};
 
+    using Alloc=std::allocator<T>;
+    using Trait=std::allocator_traits<Alloc>;
+
+    [[no_unique_address]] Alloc alloc{};
+
+    //return slot address if inline
+    T* inline_slot(std::size_t i) noexcept
+    {
+        return reinterpret_cast<T*>(buffer+i*sizeof(T));
+    }
+
+    //return element pointer
+    T* element_ptr(std::size_t i) noexcept
+    {
+        if(is_inline())
+        {
+            return std::launder(inline_slot(i));
+        }
+        return data_+i;
+    }
+
+    //first heap allocate
+    template<typename... Args>
+    T& grow_inline(Args&&... args)
+    {
+        const std::size_t limit=Trait::max_size(alloc);
+        if(capacity_>=limit)
+        {
+            throw std::length_error("SmallVector: emplace_back exceeds max_size");
+        }
+
+        const std::size_t newCapacity_=capacity_>limit/2?limit:capacity_*2;
+        const std::size_t newSize_=size_+1;
+        T* newData_=Trait::allocate(alloc,newCapacity_);
+
+        try
+        {
+            Trait::construct(alloc,newData_+size_,std::forward<Args>(args)...);
+        }
+        catch(...)
+        {
+            Trait::deallocate(alloc,newData_,newCapacity_);
+            throw;
+        }
+
+        for(std::size_t i=0;i<size_;++i)
+        {
+            try
+            {
+                Trait::construct(alloc,newData_+i,std::move_if_noexcept(*element_ptr(i)));
+            }
+            catch(...)
+            {
+                for(std::size_t j=0;j<i;++j)
+                {
+                    Trait::destroy(alloc,newData_+j);
+                }
+                Trait::destroy(alloc,newData_+size_);
+                Trait::deallocate(alloc,newData_,newCapacity_);
+                throw;
+            }
+        }
+
+        clear();
+
+        data_=newData_;
+        capacity_=newCapacity_;
+        size_=newSize_;
+        return *(newData_+size_-1);
+    }
+
 public:
     SmallVector() noexcept = default;
 
@@ -28,11 +101,10 @@ public:
 
     ~SmallVector()
     {
-        for(std::size_t i=0;i<size_;i++)
+        clear();
+        if(!is_inline())
         {
-            std::destroy_at(
-                std::launder(reinterpret_cast<T*>(buffer+i*sizeof(T)))
-            );
+            Trait::deallocate(alloc,data_,capacity_);
         }
     }
 
@@ -56,21 +128,25 @@ public:
     {
         if(size_==capacity_)
         {
-            throw std::length_error("SmallVector capacity exceeded");
+            if(!is_inline())
+            {
+                throw std::length_error("SmallVector: heap capacity exceeded");
+            }
+
+            if constexpr(std::is_copy_constructible_v<T> || std::is_nothrow_move_constructible_v<T>)
+            {
+                return grow_inline(std::forward<Args>(args)...);
+            }
+            else
+            {
+                throw std::length_error("SmallVector: inline capacity exceeded for this element type");
+            }
         }
 
-        try
-        {
-            auto* ptr=std::construct_at(
-                reinterpret_cast<T*>(buffer+size_*sizeof(T)),std::forward<Args>(args)...
-            );
-            size_++;
-            return *ptr;
-        }
-        catch(...)
-        {
-            throw;
-        }
+        T* slot=is_inline()?inline_slot(size_):data_+size_;
+        auto* ptr=std::construct_at(slot,std::forward<Args>(args)...);
+        size_++;
+        return *ptr;
     }
 
     void push_back(const T& value)
@@ -99,19 +175,14 @@ public:
 
     void pop_back() noexcept
     {
-        std::destroy_at(
-            std::launder(reinterpret_cast<T*>(buffer+(size_-1)*sizeof(T)))
-        );
-        size_--;
+        std::destroy_at(element_ptr(--size_));
     }
 
     void clear() noexcept
     {
         for(std::size_t i=0;i<size_;i++)
         {
-            std::destroy_at(
-                std::launder(reinterpret_cast<T*>(buffer+i*sizeof(T)))
-            );
+            std::destroy_at(element_ptr(i));
         }
         size_=0;
     }
