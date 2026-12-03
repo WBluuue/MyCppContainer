@@ -3,6 +3,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 
@@ -76,6 +78,46 @@ void check_default_state(const SmallVector<T, N>& vec)
     CHECK(sizeof(vec) - offset >= N * sizeof(T));
 }
 
+struct InlineCounts {
+    int attempts = 0;
+    int constructed = 0;
+    int live = 0;
+    int destroyed = 0;
+};
+
+// 不可拷贝或移动，确保 emplace_back 直接在槽位构造。失败的构造只计入尝试次数。
+struct InlineElement {
+    InlineCounts& counts;
+    int value;
+
+    InlineElement(InlineCounts& counts, int value, bool should_throw = false)
+        : counts(counts), value(value)
+    {
+        ++counts.attempts;
+        if (should_throw) { throw std::runtime_error("inline construction failed"); }
+        ++counts.constructed;
+        ++counts.live;
+    }
+
+    InlineElement(const InlineElement&) = delete;
+    InlineElement(InlineElement&&) = delete;
+
+    ~InlineElement() noexcept
+    {
+        --counts.live;
+        ++counts.destroyed;
+    }
+};
+
+using EmplaceVector = SmallVector<InlineElement, 3>;
+
+static_assert(std::is_same_v<
+    decltype(std::declval<EmplaceVector&>().emplace_back(std::declval<InlineCounts&>(), 7)),
+    InlineElement&>);
+static_assert(!noexcept(std::declval<EmplaceVector&>().emplace_back(
+    std::declval<InlineCounts&>(), 7)));
+static_assert(std::is_nothrow_destructible_v<EmplaceVector>);
+
 } // namespace
 
 TEST_CASE("SmallVector starts empty and inline for different inline capacities",
@@ -129,4 +171,125 @@ TEST_CASE("SmallVector const and mutable observers refer to the same inline stor
     const auto& view = vec;
     check_default_state(view);
     CHECK(vec.data() == view.data());
+}
+
+TEST_CASE("SmallVector emplace_back constructs in place and destroys only the live elements",
+          "[small_vector][inline_emplace][lifetime]")
+{
+    InlineCounts counts;
+    {
+        EmplaceVector vec;
+        auto* inline_base = vec.data();
+        auto& first = vec.emplace_back(counts, 7);
+        CHECK(&first == inline_base);
+        CHECK(vec.size() == 1);
+        CHECK_FALSE(vec.empty());
+
+        auto& second = vec.emplace_back(counts, 11);
+        CHECK(first.value == 7);
+        CHECK(second.value == 11);
+        // 两个引用均来自成功构造。用数值地址验证槽位间距，避免假设存在 T 数组。
+        CHECK(reinterpret_cast<std::uintptr_t>(&second) ==
+              reinterpret_cast<std::uintptr_t>(&first) + sizeof(InlineElement));
+        CHECK(vec.data() == inline_base);
+        CHECK(vec.size() == 2);
+        CHECK(vec.capacity() == 3);
+        CHECK(vec.is_inline());
+        CHECK(counts.constructed == 2);
+        CHECK(counts.live == 2);
+        CHECK(counts.destroyed == 0);
+    }
+    // 第三个槽位从未构造。容器退出作用域只应销毁前两个元素。
+    CHECK(counts.live == 0);
+    CHECK(counts.destroyed == 2);
+}
+
+TEST_CASE("SmallVector rejects an append to full inline storage before constructing",
+          "[small_vector][inline_emplace][full]")
+{
+    InlineCounts counts;
+    SmallVector<InlineElement, 1> vec;
+    auto& first = vec.emplace_back(counts, 7);
+    auto* inline_base = vec.data();
+
+    // 仅在增长阶段到来前拒绝溢出。满容量判断应早于元素构造。
+    REQUIRE_THROWS_AS(vec.emplace_back(counts, 11), std::length_error);
+    CHECK(counts.attempts == 1);
+    CHECK(counts.live == 1);
+    CHECK(counts.destroyed == 0);
+    CHECK(vec.data() == inline_base);
+    CHECK(vec.size() == 1);
+    CHECK(vec.capacity() == 1);
+    CHECK(vec.is_inline());
+    CHECK(first.value == 7);
+}
+
+TEST_CASE("SmallVector can reuse an inline slot after its constructor throws",
+          "[small_vector][inline_emplace][exception][lifetime]")
+{
+    InlineCounts counts;
+    {
+        EmplaceVector vec;
+        auto& first = vec.emplace_back(counts, 7);
+        auto* inline_base = vec.data();
+
+        REQUIRE_THROWS_AS(vec.emplace_back(counts, 11, true), std::runtime_error);
+        REQUIRE(vec.size() == 1);
+        CHECK(vec.capacity() == 3);
+        CHECK(vec.data() == inline_base);
+        CHECK(vec.is_inline());
+        CHECK(first.value == 7);
+        CHECK(counts.attempts == 2);
+        CHECK(counts.constructed == 1);
+        CHECK(counts.live == 1);
+        CHECK(counts.destroyed == 0);
+
+        // 失败的对象从未存活，下次插入应使用同一个空槽位。
+        auto& second = vec.emplace_back(counts, 13);
+        CHECK(reinterpret_cast<std::uintptr_t>(&second) ==
+              reinterpret_cast<std::uintptr_t>(&first) + sizeof(InlineElement));
+        CHECK(second.value == 13);
+        CHECK(vec.size() == 2);
+        CHECK(counts.attempts == 3);
+        CHECK(counts.constructed == 2);
+        CHECK(counts.live == 2);
+    }
+    CHECK(counts.live == 0);
+    CHECK(counts.destroyed == 2);
+}
+
+TEST_CASE("SmallVector emplace_back preserves alignment at successive inline slots",
+          "[small_vector][inline_emplace][alignment]")
+{
+    SmallVector<OverAligned, 2> vec;
+    auto& first = vec.emplace_back();
+    auto& second = vec.emplace_back();
+    const auto first_address = reinterpret_cast<std::uintptr_t>(&first);
+    const auto second_address = reinterpret_cast<std::uintptr_t>(&second);
+
+    // 检查实际已构造对象的地址。只有成功构造后才读写元素。
+    CHECK(first_address % alignof(OverAligned) == 0);
+    CHECK(second_address % alignof(OverAligned) == 0);
+    CHECK(second_address == first_address + sizeof(OverAligned));
+    first.value = 7;
+    second.value = 11;
+    CHECK(first.value == 7);
+    CHECK(second.value == 11);
+    CHECK(vec.size() == 2);
+    CHECK(vec.is_inline());
+}
+
+TEST_CASE("SmallVector emplace_back forwards a move-only argument",
+          "[small_vector][inline_emplace][forwarding]")
+{
+    SmallVector<std::unique_ptr<int>, 1> vec;
+    auto source = std::make_unique<int>(42);
+    auto* owned = source.get();
+
+    // 这里的堆对象来自调用方，只验证转发后资源交给构造出的元素。
+    auto& value = vec.emplace_back(std::move(source));
+    CHECK(source == nullptr);
+    CHECK(value.get() == owned);
+    CHECK(vec.size() == 1);
+    CHECK(vec.is_inline());
 }
