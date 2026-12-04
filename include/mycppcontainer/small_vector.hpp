@@ -16,7 +16,7 @@ template<typename T,std::size_t N>
 class SmallVector
 {
 private:
-    alignas(T) std::byte buffer[sizeof(T)*N]{};   
+    alignas(T) std::byte buffer[sizeof(T)*N];   
     T* data_{reinterpret_cast<T*>(buffer)};
     std::size_t size_{0};
     std::size_t capacity_{N};
@@ -111,11 +111,12 @@ private:
     }
 
 public:
-    SmallVector() noexcept = default;
+    SmallVector() noexcept {}
 
     SmallVector(const SmallVector& other)
         requires std::is_copy_constructible_v<T>
     {
+        //inline construct
         if(other.size_<=N)
         {
             for(std::size_t i=0;i<other.size_;i++)
@@ -135,6 +136,7 @@ public:
             }
             size_=other.size_;
         }
+        //heap construct
         else
         {
             data_=Trait::allocate(alloc,other.capacity_);
@@ -160,6 +162,19 @@ public:
         }
     }
 
+    SmallVector& operator=(const SmallVector& other)
+        requires std::is_copy_constructible_v<T>
+    {
+        if(this==(&other))
+        {
+            return *this;
+        }
+        
+        auto newVector(other);
+        *this=std::move(newVector);
+        return *this;
+    }
+
     SmallVector(SmallVector&& other) 
         noexcept (std::is_nothrow_move_constructible_v<T> || std::is_nothrow_copy_constructible_v<T>)
         requires (std::is_copy_constructible_v<T> || std::is_move_constructible_v<T>)
@@ -168,7 +183,6 @@ public:
         {
             for(std::size_t i=0;i<other.size_;i++)
             {
-                
                 if constexpr(
                     std::is_nothrow_move_constructible_v<T> || std::is_nothrow_copy_constructible_v<T>)
                 {

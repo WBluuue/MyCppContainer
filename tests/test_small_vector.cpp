@@ -1782,6 +1782,15 @@ TEST_CASE("SmallVector copy assignment fits a small heap-backed source into targ
     const auto source_capacity = source.capacity();
 
     SmallVector<int, 2> target;
+    SECTION("target starts inline")
+    {
+        REQUIRE(target.is_inline());
+    }
+    SECTION("target starts on the heap and has spare capacity")
+    {
+        target.reserve(7);
+        REQUIRE_FALSE(target.is_inline());
+    }
     target.push_back(30);
     target = std::as_const(source);
 
@@ -1979,4 +1988,32 @@ TEST_CASE("SmallVector copy assignment preserves the old target when preparing a
     CHECK(source_counts.copy_attempts == 2);
     CHECK(source_counts.moves == 0);
     CHECK(source_counts.destroyed == 1);
+}
+
+TEST_CASE("SmallVector copy assignment can read a source owned by an old target element",
+          "[small_vector][copy_assignment][lifetime]")
+{
+    struct Element {
+        int value;
+        std::shared_ptr<void> owner;
+    };
+    static_assert(std::is_nothrow_copy_constructible_v<Element>);
+    using ProbeVector = SmallVector<Element, 2>;
+
+    ProbeVector target;
+    auto owned_source = std::make_shared<ProbeVector>();
+    const auto* source = owned_source.get();
+    (void)owned_source->emplace_back(Element{42, {}});
+
+    // 源容器只由目标的旧元素持有。清理旧目标前必须完成对源的读取。
+    (void)target.emplace_back(Element{10, std::move(owned_source)});
+    target = *source;
+
+    REQUIRE(target.size() == 1);
+    REQUIRE(target.is_inline());
+    target.reserve(7);
+    REQUIRE_FALSE(target.is_inline());
+    REQUIRE(target.data() != nullptr);
+    CHECK(target.data()->value == 42);
+    CHECK(target.data()->owner == nullptr);
 }
