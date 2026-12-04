@@ -1,0 +1,8 @@
+debug: 206/206 passed, 0 compiler warnings
+
+
+release: 206/206 passed, 2 compiler warnings
+/usr/include/c++/16/bits/stl_construct.h:110:16: warning: array subscript 0 is outside array bounds of ‘{anonymous}::NoDefault [0]’ [-Warray-bounds=]
+tests/test_small_vector.cpp:22:37: warning: array subscript 0 is outside array bounds of ‘{anonymous}::NoDefault [0]’ [-Warray-bounds=]
+
+sanitized: 206/206 passed, 0 compiler warnings

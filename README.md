@@ -2,15 +2,17 @@
 
 ## Overview
 
-MyCppContainer is a Modern C++20 Container Lab focused on container design,
-memory management, exception safety, and future performance research. It is an
-educational, header-only library in the `mycppcontainer` namespace.
+MyCppContainer is an educational C++20 container library. It explores object
+lifetime, resource ownership, generic programming, exception safety, small
+buffer optimization, and reproducible performance evaluation. The library is
+header-only and uses the `mycppcontainer` namespace.
 
 The Vector v0.1 and UniquePtr educational cores are complete. They implement
 focused subsets of `std::vector` and `std::unique_ptr` behavior.
-No benchmark results or performance advantages over `std::vector` are claimed.
+`SmallVector` adds inline storage. The optional benchmark suite compares the
+containers under documented workloads and build conditions.
 
-## Features
+## Components
 
 `mycppcontainer::Vector<T>` provides:
 
@@ -39,7 +41,14 @@ No benchmark results or performance advantages over `std::vector` are claimed.
 - `[[no_unique_address]]` storage for the policy and a forwarding
   `mycppcontainer::make_unique<T>(args...)` factory for single objects.
 
-## Design
+`mycppcontainer::SmallVector<T, N>` provides contiguous storage with `N > 0`
+inline slots, plus heap growth, `reserve`, append, element access, pointer
+iterators, and copy/move operations. See the header for type constraints and
+storage-mode and exception-safety details.
+
+## Design highlights
+
+Vector separates raw storage from element lifetime through `allocator_traits`.
 
 - **Storage and lifetime:** `std::allocator<T>` and `std::allocator_traits`
   allocate raw storage separately from constructing elements. Only
@@ -75,6 +84,14 @@ reclaims its allocation if initialization throws. Empty policy storage may
 overlap other storage through `[[no_unique_address]]`; exact object size depends
 on the implementation and ABI.
 
+SmallVector keeps an aligned raw buffer inside the container and uses the heap
+after overflow. Its Rule of Five distinguishes inline element transfer from
+heap ownership transfer. Conditional `noexcept` and constraints reflect the
+element operations available on each path. The assignment paths prepare
+independent storage before destroying elements that could own the source
+container. Both vector types expose contiguous pointer iterators. Failed
+construction cleans up the completed destination prefix.
+
 ## Project Structure
 
 ```text
@@ -85,13 +102,17 @@ on the implementation and ABI.
 ├── .gitignore
 ├── include/mycppcontainer/
 │   ├── config.hpp
+│   ├── small_vector.hpp
 │   ├── unique_ptr.hpp
 │   └── vector.hpp
+├── benchmarks/            # Optional benchmark target and tooling
+├── docs/benchmarks/       # Report, figures, and published baseline data
 ├── examples/
 │   ├── CMakeLists.txt
 │   └── main.cpp
 └── tests/
     ├── CMakeLists.txt
+    ├── test_small_vector.cpp
     ├── test_smoke.cpp
     ├── test_unique_ptr.cpp
     └── test_vector.cpp
@@ -111,8 +132,8 @@ on the implementation and ABI.
 | Test framework | Catch2 3 with its CMake package | 3.16.1 |
 | Platform | Current validation covers Linux | Linux |
 
-Catch2 is required when `BUILD_TESTING=ON`, which is the default. Dependencies
-must already be installed; CMake does not download them. For a nonstandard
+Catch2 is required when `BUILD_TESTING=ON`, which is the default. The regular
+build uses an installed Catch2 package. For a nonstandard
 installation prefix, set `CMAKE_PREFIX_PATH` during configuration. CTest is
 provided with CMake.
 
@@ -168,46 +189,24 @@ The build also runs Catch2 test discovery. Its verbose output should show
 `-fsanitize=address,undefined` on test compilation and linking, and
 `-fno-omit-frame-pointer` on test compilation.
 
-## Validation
+## Testing and correctness
 
-UniquePtr acceptance on **2026-11-26** reviewed implementation commit `aa97694`
-and the final test suite in `0839f54`. Independent build directories were used
-for the following results:
+The measured source is the commit identified by `smallvector-baseline`. Its
+measurement-round checks covered 88 Vector, 51 UniquePtr, 66 SmallVector and
+one smoke case.
 
-| Configuration | Passed / total | Failed | Compiler warnings | Sanitizer diagnostics |
-| --- | --- | --- | --- | --- |
-| Debug | 140 / 140 | 0 | 0 | Not enabled |
-| Release (`-O3 -DNDEBUG`) | 140 / 140 | 0 | 0 | Not enabled |
-| Debug + ASan/UBSan, leak detection enabled | 140 / 140 | 0 | 0 | None reported |
+| Configuration | Baseline passed / total | Publication recheck |
+| --- | ---: | --- |
+| Debug | 206 / 206 | 206 / 206 |
+| Release (`-O3 -DNDEBUG`) | 206 / 206 | Benchmark built and ran the 50-case four-container smoke |
+| Debug + ASan/UBSan with leak detection | 206 / 206 | Baseline evidence |
 
-This suite contains 51 UniquePtr cases, 88 Vector cases, and one smoke case.
-All three builds used C++20 and `-Wall -Wextra -Wpedantic`. Standalone compilation
-of `unique_ptr.hpp` with `-std=c++20` also passed. UniquePtr cases cover ownership
-transfers, null states, policy selection and movement, external object storage,
-over-aligned objects, forwarding, and exception cleanup. Source review found
-no blocking issue within the documented policy contracts.
-
-Earlier Vector v0.1 acceptance on **2026-11-25** validated the implementation and tests
-recorded in commit `9f6ced7`, using separate, freshly configured build directories.
-
-| Configuration | Passed / total | Failed | Compiler warnings | Sanitizer diagnostics |
-| --- | --- | --- | --- | --- |
-| Debug | 89 / 89 | 0 | 0 | Not enabled |
-| Release (`-O3 -DNDEBUG`) | 89 / 89 | 0 | 0 | Not enabled |
-| Debug + ASan/UBSan, leak detection enabled | 89 / 89 | 0 | 0 | None reported |
-
-That suite contained 88 Vector test cases and one smoke test. Catch2 sections are
-not separate CTest cases. All three builds used `-Wall -Wextra -Wpedantic`.
-A standalone header compilation check with `-std=c++20` also passed.
-
-Tests cover normal and boundary operations, copy/move ownership, self-reference,
-constructor exceptions, partial-construction cleanup, lifetime counters,
-throwing move-only relocation, and 64-byte-aligned elements. Source review
-complements these checks.
-
-Deterministic allocation-failure injection, extreme actual allocations,
-cross-platform validation, and benchmarks remain unverified. Passing tests and
-clean sanitizer runs do not prove the absence of all lifetime errors or UB.
+Tests cover object lifetimes, copy/move ownership, self-reference, exception
+cleanup, alignment, and indirect source ownership during SmallVector
+assignment. The warning-enabled Release correctness build emitted two
+`-Warray-bounds` diagnostics through the existing `NoDefault` test path.
+Their cause remains under investigation. See the
+[baseline correctness record](docs/benchmarks/baseline/correctness.txt).
 
 ## Limitations
 
@@ -229,7 +228,6 @@ clean sanitizer runs do not prove the absence of all lifetime errors or UB.
   may change; cleanup and storage/lifetime validity are retained, assuming the
   element remains safely destructible. Constructor side effects on arguments,
   including an internal element passed as a move source, are not rolled back.
-- There is no CI pipeline or benchmark suite yet.
 
 UniquePtr contracts and limits:
 
@@ -253,13 +251,85 @@ UniquePtr contracts and limits:
   outside the current scope. Constructor effects on forwarded arguments are
   not rolled back after failure.
 
+## Performance evaluation
+
+The optional suite compares `std::vector`, `mycppcontainer::Vector`,
+`mycppcontainer::SmallVector`, and LLVM `SmallVector`. It covers object layout,
+append and growth, copy and move, access, object operation counts, and container
+density. The standard SBO comparison uses eight inline slots.
+
+The baseline uses GCC 16.2.1, LLVM 23.1.5 and Google Benchmark 1.9.4 on an
+Intel Core i9-14900HX P-core. It reports Release CPU-time medians across five
+repetitions, with 844 formal cases and 56 longer rechecks. These results are
+specific to the measured workloads and environment.
+
+![End-to-end int append and the N=8 boundary](docs/benchmarks/figures/a-small-append.svg)
+
+![Isolated inline-to-heap growth at multiple capacities](docs/benchmarks/figures/c-inline-overflow.svg)
+
+![Repeated copy assignment by element type](docs/benchmarks/figures/d-copy-assignment.svg)
+
+| Workload | Measured CPU medians |
+| --- | --- |
+| Append 4 `int`, full lifetime | Vector **25.98 ns**, SmallVector **4.96 ns** (5.24×), LLVM **3.95 ns** |
+| Append 64 `int` to Vector, full lifetime | Natural **70.58 ns**, reserved **30.73 ns** (43.5% of natural time) |
+| Copy assign 64 `int` into a warmed target | SmallVector **12.06 ns**, LLVM **3.20 ns** |
+| Sequential subscript scan of 4,096 `uint64_t` values | All four approximately **0.098–0.100 ns/element** |
+
+[Full performance report](docs/benchmarks/README.md) ·
+[Methodology](docs/benchmarks/methodology.md) ·
+[Figures](docs/benchmarks/figures/) ·
+[Raw and summarized data](docs/benchmarks/baseline/README.md)
+
+### Run benchmarks
+
+Benchmark builds require an LLVM development installation with its CMake config
+and support library, a C compiler for LLVM's dependency checks, and Google
+Benchmark 1.9 or newer. The baseline was measured using LLVM 23.1.5 and Google
+Benchmark 1.9.4. Python 3 runs the measurement and report workflow on Linux.
+`taskset`, `perf`, `nm`, and `objdump` enable affinity, hardware counters, and
+code inspection when available.
+
+```sh
+cmake -S . -B build/benchmarks-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_TESTING=OFF -DMYCPPCONTAINER_ENABLE_BENCHMARKS=ON
+cmake --build build/benchmarks-release --target container_lab_benchmarks --parallel 2
+build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_list_tests
+```
+
+Pass `-DLLVM_DIR=...` or `-Dbenchmark_DIR=...` for nonstandard installations.
+To allow CMake to download the pinned Google Benchmark v1.9.4 archive, pass
+`-DMYCPPCONTAINER_FETCH_BENCHMARK=ON`. The runner's `--fetch-benchmark` option
+enables the same fallback, and `--benchmark-archive` accepts a local copy with
+the same checksum. Benchmark dependencies are scoped to the optional target.
+
+```sh
+python3 benchmarks/scripts/run_baseline.py \
+  --result-dir benchmarks/results/baseline-repeat
+```
+
+Add `--fetch-benchmark` if Google Benchmark is absent. The runner discovers an
+allowed CPU or uses `--cpu`, validates the fixtures, runs a smoke test, and
+collects at least five repetitions. `--filter` selects a subset, `--no-perf`
+skips hardware counters, and `--validation-dir` attaches current correctness
+logs from `debug`, `release`, and `sanitized` build subdirectories. Run the
+correctness configurations above before recording a new baseline.
+
+The default output is `benchmarks/results/baseline/`. Use a fresh directory
+for each run. The runner writes raw JSON, CSV summaries, a methodology note,
+an analysis report, `CHAT_HANDOFF.md`, and an uploadable ZIP. These results
+apply to the measured configuration. The methodology describes storage-mode
+comparisons, inferred heap-growth events, and process-wide `perf` counters.
+See the [benchmark runner](benchmarks/scripts/run_baseline.py) and
+[plotting instructions](docs/benchmarks/README.md#reproduction).
+
 ## Roadmap
 
-All items below are **planned, not implemented**:
-
-- Allocator concepts and configurable allocation.
-- `SmallVector<T, N>` with small-buffer optimization.
-- Benchmarks for allocation behavior, cache locality, and latency.
+- **Complete** — Vector, UniquePtr, SmallVector, and the baseline benchmark suite.
+- **Next** — Pool Allocator, the final major component planned for the lab.
+- **Deferred** — Trivial-type bulk relocation, copy-assignment capacity reuse,
+  non-trivial append profiling, metadata compression, growth-policy experiments,
+  more precise hardware counters, and investigation of the two Release warnings.
 
 ## References
 
@@ -269,5 +339,7 @@ The repository sources define the behavior documented here:
 - [UniquePtr implementation and factory](include/mycppcontainer/unique_ptr.hpp)
 - [UniquePtr behavioral specifications and regression tests](tests/test_unique_ptr.cpp)
 - [Behavioral specifications and regression tests](tests/test_vector.cpp)
+- [SmallVector implementation](include/mycppcontainer/small_vector.hpp)
+- [LLVM SmallVector reference implementation](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/ADT/SmallVector.h)
 - [CMake target configuration](CMakeLists.txt)
 - [Catch2 and CTest integration](tests/CMakeLists.txt)

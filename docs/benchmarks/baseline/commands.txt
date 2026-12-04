@@ -1,0 +1,1 @@
+/usr/bin/python3 benchmarks/scripts/run_baseline.py --cpu 6 --benchmark-archive build/benchmark-deps/benchmark-v1.9.4.tar.gz --validation-dir build/benchmark-validation

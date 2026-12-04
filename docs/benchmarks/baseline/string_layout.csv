@@ -1,0 +1,3 @@
+length,sizeof_string,data_inside_string_object
+8,32,1
+128,32,0
