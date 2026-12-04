@@ -28,6 +28,11 @@ struct alignas(64) OverAligned {
     int value;
 };
 
+struct OwnedSourceElement {
+    int value;
+    std::shared_ptr<void> owner;
+};
+
 struct LifetimeProbe {
     inline static int constructed = 0;
     inline static int destroyed = 0;
@@ -1569,9 +1574,11 @@ TEST_CASE("SmallVector move assignment constructs inline elements over an existi
     const auto* source_buffer = source.data();
 
     SmallVector<GrowthProbe<true>, 2> target;
+    int expected_relocations = 2;
     SECTION("target starts inline")
     {
         REQUIRE(target.is_inline());
+        expected_relocations = 4; // 双方的内联槽都有活元素，需要临时缓冲。
     }
     SECTION("target starts on the heap")
     {
@@ -1582,7 +1589,7 @@ TEST_CASE("SmallVector move assignment constructs inline elements over an existi
 
     target = std::move(source);
 
-    // 目标在自己的内联槽构造。目标旧元素与源中已搬迁的旧元素各自析构一次。
+    // 目标在自己的内联槽构造；每个被搬迁的源元素和临时元素各析构一次。
     REQUIRE(target.is_inline());
     REQUIRE(target.size() == 2);
     CHECK(target.capacity() == 2);
@@ -1590,9 +1597,9 @@ TEST_CASE("SmallVector move assignment constructs inline elements over an existi
     check_default_state(source);
     CHECK(source.data() == source_buffer);
     CHECK(source_counts.live == 2);
-    CHECK(source_counts.moves == 2);
+    CHECK(source_counts.moves == expected_relocations);
     CHECK(source_counts.copy_attempts == 0);
-    CHECK(source_counts.destroyed == 2);
+    CHECK(source_counts.destroyed == expected_relocations);
     CHECK(target_counts.live == 0);
     CHECK(target_counts.destroyed == 1);
 
@@ -1741,9 +1748,11 @@ TEST_CASE("SmallVector inline move assignment falls back to copying elements who
         CHECK(target.size() == 2);
         CHECK(target.is_inline());
         check_default_state(source);
-        CHECK(source_counts.destroyed == 2);
+        CHECK(source_counts.copy_attempts == 4);
+        CHECK(source_counts.live == 2);
+        CHECK(source_counts.destroyed == 4);
     }
-    SECTION("a failed copy leaves source values intact")
+    SECTION("failure while staging leaves source values intact")
     {
         source_counts.copies_before_throw = 1;
         REQUIRE_THROWS_AS(target = std::move(source), std::runtime_error);
@@ -1751,13 +1760,24 @@ TEST_CASE("SmallVector inline move assignment falls back to copying elements who
         REQUIRE(source.size() == 2);
         CHECK(first.value == 10);
         CHECK(second.value == 20);
+        CHECK(source_counts.copy_attempts == 2);
+        CHECK(source_counts.live == 2);
         CHECK(source_counts.destroyed == 1);
     }
+    SECTION("failure while committing leaves both containers reusable")
+    {
+        // 两次暂存和一次提交成功，第二个提交槽抛出。
+        source_counts.copies_before_throw = 3;
+        REQUIRE_THROWS_AS(target = std::move(source), std::runtime_error);
+        check_default_state(target);
+        check_default_state(source);
+        CHECK(source_counts.copy_attempts == 4);
+        CHECK(source_counts.live == 0);
+        CHECK(source_counts.destroyed == 5);
+    }
 
-    // 源构造策略在两种结果下都选复制。目标旧内容在赋值开始时清理。
-    CHECK(source_counts.copy_attempts == 2);
+    // 所有路径都使用复制回退，并清理目标的旧元素。
     CHECK(source_counts.moves == 0);
-    CHECK(source_counts.live == 2);
     CHECK(target_counts.live == 0);
     CHECK(target_counts.destroyed == 1);
 }
@@ -2035,20 +2055,16 @@ TEST_CASE("SmallVector copy assignment preserves the old target when preparing a
 TEST_CASE("SmallVector copy assignment can read a source owned by an old target element",
           "[small_vector][copy_assignment][lifetime]")
 {
-    struct Element {
-        int value;
-        std::shared_ptr<void> owner;
-    };
-    static_assert(std::is_nothrow_copy_constructible_v<Element>);
-    using ProbeVector = SmallVector<Element, 2>;
+    static_assert(std::is_nothrow_copy_constructible_v<OwnedSourceElement>);
+    using ProbeVector = SmallVector<OwnedSourceElement, 2>;
 
     ProbeVector target;
     auto owned_source = std::make_shared<ProbeVector>();
     const auto* source = owned_source.get();
-    (void)owned_source->emplace_back(Element{42, {}});
+    (void)owned_source->emplace_back(OwnedSourceElement{42, {}});
 
     // 源容器只由目标的旧元素持有。清理旧目标前必须完成对源的读取。
-    (void)target.emplace_back(Element{10, std::move(owned_source)});
+    (void)target.emplace_back(OwnedSourceElement{10, std::move(owned_source)});
     target = *source;
 
     REQUIRE(target.size() == 1);
@@ -2422,4 +2438,40 @@ TEST_CASE("SmallVector cleans up when committing an inline copy assignment throw
     CHECK(source_counts.destroyed == 5);
     CHECK(target_counts.live == 0);
     CHECK(target_counts.destroyed == 2);
+}
+
+TEST_CASE("SmallVector move assignment can take a source owned by an old target element",
+          "[small_vector][integrated][move_assignment][lifetime]")
+{
+    using ProbeVector = SmallVector<OwnedSourceElement, 2>;
+    ProbeVector target;
+    auto owned_source = std::make_shared<ProbeVector>();
+    SECTION("inline source")
+    {
+        REQUIRE(owned_source->is_inline());
+    }
+    SECTION("heap source")
+    {
+        owned_source->reserve(9);
+        REQUIRE_FALSE(owned_source->is_inline());
+    }
+    SECTION("inline source replacing a heap target")
+    {
+        target.reserve(9);
+        REQUIRE(owned_source->is_inline());
+        REQUIRE_FALSE(target.is_inline());
+    }
+    (void)owned_source->emplace_back(OwnedSourceElement{42, {}});
+    const bool source_inline = owned_source->is_inline();
+    auto* source = owned_source.get();
+
+    // 销毁目标的旧元素会释放源容器，移动必须先取得所需的元素或堆块。
+    (void)target.emplace_back(OwnedSourceElement{10, std::move(owned_source)});
+    auto& result = (target = std::move(*source));
+
+    CHECK(&result == &target);
+    CHECK(target.is_inline() == source_inline);
+    REQUIRE(target.size() == 1);
+    CHECK(target.front().value == 42);
+    CHECK(target.front().owner == nullptr);
 }
