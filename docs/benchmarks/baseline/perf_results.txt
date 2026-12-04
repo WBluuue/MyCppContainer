@@ -1,0 +1,1183 @@
+PMU cpu_core, CPU 6, perf_event_paranoid 2
+Process-wide user-space counters include the framework, calibration and untimed setup. Do not normalize to cycles/op or instructions/op. Hardware groups are separate runs.
+
+$ perf list hw cache
+
+legacy hardware:
+  branch-instructions
+       [Retired branch instructions [This event is an alias of branches].
+        Unit: cpu_atom]
+  branch-misses
+       [Mispredicted branch instructions. Unit: cpu_atom]
+  branches
+       [Retired branch instructions [This event is an alias of
+        branch-instructions]. Unit: cpu_atom]
+  bus-cycles
+       [Bus cycles,which can be different from total cycles. Unit: cpu_atom]
+  cache-misses
+       [Cache misses. Usually this indicates Last Level Cache misses; this is
+        intended to be used in conjunction with the
+        PERF_COUNT_HW_CACHE_REFERENCES event to calculate cache miss rates.
+        Unit: cpu_atom]
+  cache-references
+       [Cache accesses. Usually this indicates Last Level Cache accesses but
+        this may vary depending on your CPU. This may include prefetches and
+        coherency messages; again this depends on the design of your CPU.
+        Unit: cpu_atom]
+  cpu-cycles
+       [Total cycles. Be wary of what happens during CPU frequency scaling
+        [This event is an alias of cycles]. Unit: cpu_atom]
+  cycles
+       [Total cycles. Be wary of what happens during CPU frequency scaling
+        [This event is an alias of cpu-cycles]. Unit: cpu_atom]
+  instructions
+       [Retired instructions. Be careful,these can be affected by various
+        issues,most notably hardware interrupt counts. Unit: cpu_atom]
+  ref-cycles
+       [Total cycles; not affected by CPU frequency scaling. Unit: cpu_atom]
+  branch-instructions
+       [Retired branch instructions [This event is an alias of branches].
+        Unit: cpu_core]
+  branch-misses
+       [Mispredicted branch instructions. Unit: cpu_core]
+  branches
+       [Retired branch instructions [This event is an alias of
+        branch-instructions]. Unit: cpu_core]
+  bus-cycles
+       [Bus cycles,which can be different from total cycles. Unit: cpu_core]
+  cache-misses
+       [Cache misses. Usually this indicates Last Level Cache misses; this is
+        intended to be used in conjunction with the
+        PERF_COUNT_HW_CACHE_REFERENCES event to calculate cache miss rates.
+        Unit: cpu_core]
+  cache-references
+       [Cache accesses. Usually this indicates Last Level Cache accesses but
+        this may vary depending on your CPU. This may include prefetches and
+        coherency messages; again this depends on the design of your CPU.
+        Unit: cpu_core]
+  cpu-cycles
+       [Total cycles. Be wary of what happens during CPU frequency scaling
+        [This event is an alias of cycles]. Unit: cpu_core]
+  cycles
+       [Total cycles. Be wary of what happens during CPU frequency scaling
+        [This event is an alias of cpu-cycles]. Unit: cpu_core]
+  instructions
+       [Retired instructions. Be careful,these can be affected by various
+        issues,most notably hardware interrupt counts. Unit: cpu_core]
+  ref-cycles
+       [Total cycles; not affected by CPU frequency scaling. Unit: cpu_core]
+
+legacy cache:
+  branch-load-misses
+       [Branch prediction unit read misses. Unit: cpu_atom]
+  branch-loads
+       [Branch prediction unit read accesses. Unit: cpu_atom]
+  dtlb-load-misses
+       [Data TLB read misses. Unit: cpu_atom]
+  dtlb-loads
+       [Data TLB read accesses. Unit: cpu_atom]
+  dtlb-store-misses
+       [Data TLB write misses. Unit: cpu_atom]
+  dtlb-stores
+       [Data TLB write accesses. Unit: cpu_atom]
+  itlb-load-misses
+       [Instruction TLB read misses. Unit: cpu_atom]
+  l1-dcache-loads
+       [Level 1 data cache read accesses. Unit: cpu_atom]
+  l1-dcache-stores
+       [Level 1 data cache write accesses. Unit: cpu_atom]
+  l1-icache-load-misses
+       [Level 1 instruction cache read misses. Unit: cpu_atom]
+  l1-icache-loads
+       [Level 1 instruction cache read accesses. Unit: cpu_atom]
+  llc-load-misses
+       [Last level cache read misses. Unit: cpu_atom]
+  llc-loads
+       [Last level cache read accesses. Unit: cpu_atom]
+  llc-store-misses
+       [Last level cache write misses. Unit: cpu_atom]
+  llc-stores
+       [Last level cache write accesses. Unit: cpu_atom]
+  branch-load-misses
+       [Branch prediction unit read misses. Unit: cpu_core]
+  branch-loads
+       [Branch prediction unit read accesses. Unit: cpu_core]
+  dtlb-load-misses
+       [Data TLB read misses. Unit: cpu_core]
+  dtlb-loads
+       [Data TLB read accesses. Unit: cpu_core]
+  dtlb-store-misses
+       [Data TLB write misses. Unit: cpu_core]
+  dtlb-stores
+       [Data TLB write accesses. Unit: cpu_core]
+  itlb-load-misses
+       [Instruction TLB read misses. Unit: cpu_core]
+  l1-dcache-load-misses
+       [Level 1 data cache read misses. Unit: cpu_core]
+  l1-dcache-loads
+       [Level 1 data cache read accesses. Unit: cpu_core]
+  l1-dcache-stores
+       [Level 1 data cache write accesses. Unit: cpu_core]
+  l1-icache-load-misses
+       [Level 1 instruction cache read misses. Unit: cpu_core]
+  llc-load-misses
+       [Last level cache read misses. Unit: cpu_core]
+  llc-loads
+       [Last level cache read accesses. Unit: cpu_core]
+  llc-store-misses
+       [Last level cache write misses. Unit: cpu_core]
+  llc-stores
+       [Last level cache write accesses. Unit: cpu_core]
+  node-load-misses
+       [Local memory read misses. Unit: cpu_core]
+  node-loads
+       [Local memory read accesses. Unit: cpu_core]
+
+small_append
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cycles/u,cpu_core/instructions/u,cpu_core/branches/u,cpu_core/branch-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^B/append_all/small/int/N8/n4/none//$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:47+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.38, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------
+Benchmark                                    Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------
+B/append_all/small/int/N8/n4/none//       4.78 ns         4.78 ns     23257222 items_per_second=209.365M/s
+2026-12-04T21:13:47+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.38, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------
+Benchmark                                    Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------
+B/append_all/small/int/N8/n4/none//       4.84 ns         4.83 ns     23573394 items_per_second=206.844M/s
+2026-12-04T21:13:48+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.38, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------
+Benchmark                                    Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------
+B/append_all/small/int/N8/n4/none//       4.89 ns         4.89 ns     21708668 items_per_second=204.696M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^B/append_all/small/int/N8/n4/none//$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+         987732083      cpu_core/cycles/u                                                       ( +-  1.53% )
+        6281534049      cpu_core/instructions/u                                                 ( +-  1.67% )
+        1362356428      cpu_core/branches/u                                                     ( +-  1.67% )
+            125044      cpu_core/branch-misses/u                                                ( +-  0.33% )
+
+       0.209930274 +- 0.001273221 seconds time elapsed  ( +-  0.61% )
+
+
+small_append
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cache-references/u,cpu_core/cache-misses/u,cpu_core/L1-dcache-loads/u,cpu_core/L1-dcache-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^B/append_all/small/int/N8/n4/none//$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:48+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.38, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------
+Benchmark                                    Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------
+B/append_all/small/int/N8/n4/none//       5.02 ns         5.01 ns     23035888 items_per_second=199.707M/s
+2026-12-04T21:13:48+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.38, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------
+Benchmark                                    Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------
+B/append_all/small/int/N8/n4/none//       4.84 ns         4.83 ns     22950894 items_per_second=206.826M/s
+2026-12-04T21:13:48+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.38, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------
+Benchmark                                    Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------
+B/append_all/small/int/N8/n4/none//       4.92 ns         4.91 ns     22341460 items_per_second=203.567M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^B/append_all/small/int/N8/n4/none//$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+            276537      cpu_core/cache-references/u                                             ( +-  0.42% )
+            157818      cpu_core/cache-misses/u                                                 ( +-  1.43% )
+        1113795744      cpu_core/L1-dcache-loads/u                                              ( +-  0.49% )
+            204280      cpu_core/L1-dcache-load-misses/u                                        ( +-  0.16% )
+
+       0.207486140 +- 0.002230134 seconds time elapsed  ( +-  1.07% )
+
+
+small_append
+$ taskset -c 6 perf stat -r 3 -e cpu_core/LLC-loads/u,cpu_core/LLC-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^B/append_all/small/int/N8/n4/none//$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:48+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.38, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------
+Benchmark                                    Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------
+B/append_all/small/int/N8/n4/none//       4.83 ns         4.82 ns     23240270 items_per_second=207.471M/s
+2026-12-04T21:13:49+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.38, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------
+Benchmark                                    Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------
+B/append_all/small/int/N8/n4/none//       4.99 ns         4.98 ns     23081841 items_per_second=200.768M/s
+2026-12-04T21:13:49+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.38, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------
+Benchmark                                    Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------
+B/append_all/small/int/N8/n4/none//       4.82 ns         4.82 ns     23201371 items_per_second=207.675M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^B/append_all/small/int/N8/n4/none//$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+             36819      cpu_core/LLC-loads/u                                                    ( +-  2.87% )
+             18968      cpu_core/LLC-load-misses/u                                              ( +-  3.71% )
+
+       0.208399996 +- 0.001308271 seconds time elapsed  ( +-  0.63% )
+
+
+first_overflow
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cycles/u,cpu_core/instructions/u,cpu_core/branches/u,cpu_core/branch-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^C/append_one/small/int/N8/n8/full/inline/$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:49+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.38, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------
+Benchmark                                          Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n8/full/inline/        400 ns          401 ns       279233 items_per_second=39.8582M/s
+2026-12-04T21:13:50+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------
+Benchmark                                          Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n8/full/inline/        401 ns          401 ns       279011 items_per_second=39.896M/s
+2026-12-04T21:13:50+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------
+Benchmark                                          Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n8/full/inline/        399 ns          400 ns       277990 items_per_second=39.9654M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^C/append_one/small/int/N8/n8/full/inline/$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+        1181261764      cpu_core/cycles/u                                                       ( +-  0.20% )
+        3797351084      cpu_core/instructions/u                                                 ( +-  0.11% )
+         939860911      cpu_core/branches/u                                                     ( +-  0.11% )
+           1539744      cpu_core/branch-misses/u                                                ( +-  0.23% )
+
+       0.404418890 +- 0.000462831 seconds time elapsed  ( +-  0.11% )
+
+
+first_overflow
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cache-references/u,cpu_core/cache-misses/u,cpu_core/L1-dcache-loads/u,cpu_core/L1-dcache-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^C/append_one/small/int/N8/n8/full/inline/$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:50+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------
+Benchmark                                          Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n8/full/inline/        407 ns          407 ns       270789 items_per_second=39.3077M/s
+2026-12-04T21:13:51+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------
+Benchmark                                          Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n8/full/inline/        414 ns          414 ns       267777 items_per_second=38.6083M/s
+2026-12-04T21:13:51+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------
+Benchmark                                          Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n8/full/inline/        397 ns          400 ns       279394 items_per_second=39.9625M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^C/append_one/small/int/N8/n8/full/inline/$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+            261284      cpu_core/cache-references/u                                             ( +-  3.49% )
+            149271      cpu_core/cache-misses/u                                                 ( +-  1.43% )
+         758652730      cpu_core/L1-dcache-loads/u                                              ( +-  0.61% )
+            204708      cpu_core/L1-dcache-load-misses/u                                        ( +-  0.10% )
+
+       0.401764650 +- 0.000579975 seconds time elapsed  ( +-  0.14% )
+
+
+first_overflow
+$ taskset -c 6 perf stat -r 3 -e cpu_core/LLC-loads/u,cpu_core/LLC-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^C/append_one/small/int/N8/n8/full/inline/$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:52+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------
+Benchmark                                          Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n8/full/inline/        402 ns          403 ns       280121 items_per_second=39.7464M/s
+2026-12-04T21:13:52+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------
+Benchmark                                          Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n8/full/inline/        410 ns          411 ns       262706 items_per_second=38.9147M/s
+2026-12-04T21:13:52+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------
+Benchmark                                          Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n8/full/inline/        421 ns          423 ns       267743 items_per_second=37.8667M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^C/append_one/small/int/N8/n8/full/inline/$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+             35621      cpu_core/LLC-loads/u                                                    ( +-  0.19% )
+             18311      cpu_core/LLC-load-misses/u                                              ( +-  1.67% )
+
+       0.401552510 +- 0.004130151 seconds time elapsed  ( +-  1.03% )
+
+
+heap_growth
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cycles/u,cpu_core/instructions/u,cpu_core/branches/u,cpu_core/branch-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^C/append_one/small/int/N8/n32/full/heap/$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:53+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+---------------------------------------------------------------------------------------------------
+Benchmark                                         Time             CPU   Iterations UserCounters...
+---------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n32/full/heap/        415 ns          413 ns       267165 items_per_second=38.6964M/s
+2026-12-04T21:13:53+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+---------------------------------------------------------------------------------------------------
+Benchmark                                         Time             CPU   Iterations UserCounters...
+---------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n32/full/heap/        421 ns          421 ns       270530 items_per_second=38.0262M/s
+2026-12-04T21:13:54+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+---------------------------------------------------------------------------------------------------
+Benchmark                                         Time             CPU   Iterations UserCounters...
+---------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n32/full/heap/        421 ns          421 ns       272863 items_per_second=38.0424M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^C/append_one/small/int/N8/n32/full/heap/$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+        1484665273      cpu_core/cycles/u                                                       ( +-  1.06% )
+        5756825366      cpu_core/instructions/u                                                 ( +-  0.91% )
+        1429920819      cpu_core/branches/u                                                     ( +-  0.91% )
+           1499833      cpu_core/branch-misses/u                                                ( +-  1.07% )
+
+       0.465889343 +- 0.002616702 seconds time elapsed  ( +-  0.56% )
+
+
+heap_growth
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cache-references/u,cpu_core/cache-misses/u,cpu_core/L1-dcache-loads/u,cpu_core/L1-dcache-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^C/append_one/small/int/N8/n32/full/heap/$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:54+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.43, 1.42, 1.42
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+---------------------------------------------------------------------------------------------------
+Benchmark                                         Time             CPU   Iterations UserCounters...
+---------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n32/full/heap/        414 ns          414 ns       269778 items_per_second=38.6275M/s
+2026-12-04T21:13:55+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.40, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+---------------------------------------------------------------------------------------------------
+Benchmark                                         Time             CPU   Iterations UserCounters...
+---------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n32/full/heap/        417 ns          416 ns       267321 items_per_second=38.5064M/s
+2026-12-04T21:13:55+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.40, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+---------------------------------------------------------------------------------------------------
+Benchmark                                         Time             CPU   Iterations UserCounters...
+---------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n32/full/heap/        416 ns          416 ns       268203 items_per_second=38.4571M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^C/append_one/small/int/N8/n32/full/heap/$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+            267111      cpu_core/cache-references/u                                             ( +-  2.56% )
+            154605      cpu_core/cache-misses/u                                                 ( +-  2.47% )
+         951459319      cpu_core/L1-dcache-loads/u                                              ( +-  0.10% )
+            205823      cpu_core/L1-dcache-load-misses/u                                        ( +-  0.11% )
+
+       0.465011958 +- 0.000995534 seconds time elapsed  ( +-  0.21% )
+
+
+heap_growth
+$ taskset -c 6 perf stat -r 3 -e cpu_core/LLC-loads/u,cpu_core/LLC-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^C/append_one/small/int/N8/n32/full/heap/$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:56+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.40, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+---------------------------------------------------------------------------------------------------
+Benchmark                                         Time             CPU   Iterations UserCounters...
+---------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n32/full/heap/        415 ns          413 ns       271762 items_per_second=38.6986M/s
+2026-12-04T21:13:56+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.40, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+---------------------------------------------------------------------------------------------------
+Benchmark                                         Time             CPU   Iterations UserCounters...
+---------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n32/full/heap/        414 ns          414 ns       268743 items_per_second=38.624M/s
+2026-12-04T21:13:57+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.40, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+---------------------------------------------------------------------------------------------------
+Benchmark                                         Time             CPU   Iterations UserCounters...
+---------------------------------------------------------------------------------------------------
+C/append_one/small/int/N8/n32/full/heap/        422 ns          423 ns       268453 items_per_second=37.7806M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^C/append_one/small/int/N8/n32/full/heap/$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+             37497      cpu_core/LLC-loads/u                                                    ( +-  2.26% )
+             18918      cpu_core/LLC-load-misses/u                                              ( +-  2.89% )
+
+       0.465829048 +- 0.001394860 seconds time elapsed  ( +-  0.30% )
+
+
+copy_assign
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cycles/u,cpu_core/instructions/u,cpu_core/branches/u,cpu_core/branch-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^D/copy_assign/small/int/N8/n4/sufficient/inline/inline$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:57+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.40, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+-----------------------------------------------------------------------------------------------------------------
+Benchmark                                                       Time             CPU   Iterations UserCounters...
+-----------------------------------------------------------------------------------------------------------------
+D/copy_assign/small/int/N8/n4/sufficient/inline/inline        317 ns          318 ns       354352 items_per_second=50.3703M/s
+2026-12-04T21:13:57+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.40, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+-----------------------------------------------------------------------------------------------------------------
+Benchmark                                                       Time             CPU   Iterations UserCounters...
+-----------------------------------------------------------------------------------------------------------------
+D/copy_assign/small/int/N8/n4/sufficient/inline/inline        316 ns          316 ns       354788 items_per_second=50.5975M/s
+2026-12-04T21:13:58+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.40, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+-----------------------------------------------------------------------------------------------------------------
+Benchmark                                                       Time             CPU   Iterations UserCounters...
+-----------------------------------------------------------------------------------------------------------------
+D/copy_assign/small/int/N8/n4/sufficient/inline/inline        315 ns          316 ns       353708 items_per_second=50.6434M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^D/copy_assign/small/int/N8/n4/sufficient/inline/inline$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+         943434328      cpu_core/cycles/u                                                       ( +-  0.26% )
+        2717965722      cpu_core/instructions/u                                                 ( +-  0.11% )
+         701434216      cpu_core/branches/u                                                     ( +-  0.11% )
+           1808740      cpu_core/branch-misses/u                                                ( +-  0.13% )
+
+       0.385836322 +- 0.000469410 seconds time elapsed  ( +-  0.12% )
+
+
+copy_assign
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cache-references/u,cpu_core/cache-misses/u,cpu_core/L1-dcache-loads/u,cpu_core/L1-dcache-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^D/copy_assign/small/int/N8/n4/sufficient/inline/inline$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:58+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.40, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+-----------------------------------------------------------------------------------------------------------------
+Benchmark                                                       Time             CPU   Iterations UserCounters...
+-----------------------------------------------------------------------------------------------------------------
+D/copy_assign/small/int/N8/n4/sufficient/inline/inline        315 ns          316 ns       354096 items_per_second=50.6434M/s
+2026-12-04T21:13:59+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.40, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+-----------------------------------------------------------------------------------------------------------------
+Benchmark                                                       Time             CPU   Iterations UserCounters...
+-----------------------------------------------------------------------------------------------------------------
+D/copy_assign/small/int/N8/n4/sufficient/inline/inline        319 ns          320 ns       352783 items_per_second=50.0299M/s
+2026-12-04T21:13:59+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.40, 1.42, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+-----------------------------------------------------------------------------------------------------------------
+Benchmark                                                       Time             CPU   Iterations UserCounters...
+-----------------------------------------------------------------------------------------------------------------
+D/copy_assign/small/int/N8/n4/sufficient/inline/inline        316 ns          317 ns       355684 items_per_second=50.4503M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^D/copy_assign/small/int/N8/n4/sufficient/inline/inline$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+            269472      cpu_core/cache-references/u                                             ( +-  1.16% )
+            152493      cpu_core/cache-misses/u                                                 ( +-  0.86% )
+         544997073      cpu_core/L1-dcache-loads/u                                              ( +-  0.08% )
+            203818      cpu_core/L1-dcache-load-misses/u                                        ( +-  0.39% )
+
+       0.388073516 +- 0.000402419 seconds time elapsed  ( +-  0.10% )
+
+
+copy_assign
+$ taskset -c 6 perf stat -r 3 -e cpu_core/LLC-loads/u,cpu_core/LLC-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^D/copy_assign/small/int/N8/n4/sufficient/inline/inline$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:13:59+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+-----------------------------------------------------------------------------------------------------------------
+Benchmark                                                       Time             CPU   Iterations UserCounters...
+-----------------------------------------------------------------------------------------------------------------
+D/copy_assign/small/int/N8/n4/sufficient/inline/inline        315 ns          316 ns       353110 items_per_second=50.5563M/s
+2026-12-04T21:14:00+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+-----------------------------------------------------------------------------------------------------------------
+Benchmark                                                       Time             CPU   Iterations UserCounters...
+-----------------------------------------------------------------------------------------------------------------
+D/copy_assign/small/int/N8/n4/sufficient/inline/inline        314 ns          316 ns       353300 items_per_second=50.6757M/s
+2026-12-04T21:14:00+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+-----------------------------------------------------------------------------------------------------------------
+Benchmark                                                       Time             CPU   Iterations UserCounters...
+-----------------------------------------------------------------------------------------------------------------
+D/copy_assign/small/int/N8/n4/sufficient/inline/inline        316 ns          317 ns       353574 items_per_second=50.4847M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^D/copy_assign/small/int/N8/n4/sufficient/inline/inline$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+             37048      cpu_core/LLC-loads/u                                                    ( +-  1.88% )
+             19272      cpu_core/LLC-load-misses/u                                              ( +-  1.79% )
+
+       0.385300241 +- 0.002112806 seconds time elapsed  ( +-  0.55% )
+
+
+inline_move_assign
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cycles/u,cpu_core/instructions/u,cpu_core/branches/u,cpu_core/branch-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^E/move_assign/small/int/N8/n4/nonempty_target/inline/inline$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:14:01+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------------------------
+Benchmark                                                            Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------------------------
+E/move_assign/small/int/N8/n4/nonempty_target/inline/inline        370 ns          370 ns       307929 items_per_second=43.2054M/s
+2026-12-04T21:14:01+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------------------------
+Benchmark                                                            Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------------------------
+E/move_assign/small/int/N8/n4/nonempty_target/inline/inline        367 ns          367 ns       311228 items_per_second=43.6016M/s
+2026-12-04T21:14:01+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------------------------
+Benchmark                                                            Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------------------------
+E/move_assign/small/int/N8/n4/nonempty_target/inline/inline        368 ns          368 ns       302517 items_per_second=43.4581M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^E/move_assign/small/int/N8/n4/nonempty_target/inline/inline$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+         967828136      cpu_core/cycles/u                                                       ( +-  0.26% )
+        2776012992      cpu_core/instructions/u                                                 ( +-  0.28% )
+         735620563      cpu_core/branches/u                                                     ( +-  0.28% )
+           1582831      cpu_core/branch-misses/u                                                ( +-  1.56% )
+
+       0.372056936 +- 0.000478110 seconds time elapsed  ( +-  0.13% )
+
+
+inline_move_assign
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cache-references/u,cpu_core/cache-misses/u,cpu_core/L1-dcache-loads/u,cpu_core/L1-dcache-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^E/move_assign/small/int/N8/n4/nonempty_target/inline/inline$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:14:02+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------------------------
+Benchmark                                                            Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------------------------
+E/move_assign/small/int/N8/n4/nonempty_target/inline/inline        378 ns          378 ns       303449 items_per_second=42.2722M/s
+2026-12-04T21:14:02+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------------------------
+Benchmark                                                            Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------------------------
+E/move_assign/small/int/N8/n4/nonempty_target/inline/inline        372 ns          373 ns       301670 items_per_second=42.9168M/s
+2026-12-04T21:14:03+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------------------------
+Benchmark                                                            Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------------------------
+E/move_assign/small/int/N8/n4/nonempty_target/inline/inline        366 ns          366 ns       300745 items_per_second=43.6776M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^E/move_assign/small/int/N8/n4/nonempty_target/inline/inline$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+            255544      cpu_core/cache-references/u                                             ( +-  3.49% )
+            153354      cpu_core/cache-misses/u                                                 ( +-  1.30% )
+         566183830      cpu_core/L1-dcache-loads/u                                              ( +-  0.47% )
+            204037      cpu_core/L1-dcache-load-misses/u                                        ( +-  0.21% )
+
+       0.370383929 +- 0.002618947 seconds time elapsed  ( +-  0.71% )
+
+
+inline_move_assign
+$ taskset -c 6 perf stat -r 3 -e cpu_core/LLC-loads/u,cpu_core/LLC-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^E/move_assign/small/int/N8/n4/nonempty_target/inline/inline$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:14:03+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------------------------
+Benchmark                                                            Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------------------------
+E/move_assign/small/int/N8/n4/nonempty_target/inline/inline        365 ns          366 ns       308611 items_per_second=43.7545M/s
+2026-12-04T21:14:03+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------------------------
+Benchmark                                                            Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------------------------
+E/move_assign/small/int/N8/n4/nonempty_target/inline/inline        365 ns          365 ns       307459 items_per_second=43.8836M/s
+2026-12-04T21:14:04+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+----------------------------------------------------------------------------------------------------------------------
+Benchmark                                                            Time             CPU   Iterations UserCounters...
+----------------------------------------------------------------------------------------------------------------------
+E/move_assign/small/int/N8/n4/nonempty_target/inline/inline        369 ns          369 ns       306805 items_per_second=43.3717M/s
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^E/move_assign/small/int/N8/n4/nonempty_target/inline/inline$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+             37019      cpu_core/LLC-loads/u                                                    ( +-  2.60% )
+             18094      cpu_core/LLC-load-misses/u                                              ( +-  1.23% )
+
+       0.370857927 +- 0.001738407 seconds time elapsed  ( +-  0.47% )
+
+
+small_objects_scan
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cycles/u,cpu_core/instructions/u,cpu_core/branches/u,cpu_core/branch-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:14:04+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+--------------------------------------------------------------------------------------------------------------
+Benchmark                                                    Time             CPU   Iterations UserCounters...
+--------------------------------------------------------------------------------------------------------------
+I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//       5012 ns         5005 ns        22072 elements_per_op=16.384k items_per_second=818.411M/s object_array_bytes=360.448k objects_per_op=4.096k
+2026-12-04T21:14:04+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.36, 1.41, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+--------------------------------------------------------------------------------------------------------------
+Benchmark                                                    Time             CPU   Iterations UserCounters...
+--------------------------------------------------------------------------------------------------------------
+I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//       4989 ns         4980 ns        22248 elements_per_op=16.384k items_per_second=822.475M/s object_array_bytes=360.448k objects_per_op=4.096k
+2026-12-04T21:14:04+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.33, 1.40, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+--------------------------------------------------------------------------------------------------------------
+Benchmark                                                    Time             CPU   Iterations UserCounters...
+--------------------------------------------------------------------------------------------------------------
+I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//       4992 ns         4983 ns        22161 elements_per_op=16.384k items_per_second=821.935M/s object_array_bytes=360.448k objects_per_op=4.096k
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+        1013479933      cpu_core/cycles/u                                                       ( +-  0.15% )
+        6720504991      cpu_core/instructions/u                                                 ( +-  0.17% )
+        1148577390      cpu_core/branches/u                                                     ( +-  0.17% )
+            165736      cpu_core/branch-misses/u                                                ( +-  0.10% )
+
+       0.207583270 +- 0.000618052 seconds time elapsed  ( +-  0.30% )
+
+
+small_objects_scan
+$ taskset -c 6 perf stat -r 3 -e cpu_core/cache-references/u,cpu_core/cache-misses/u,cpu_core/L1-dcache-loads/u,cpu_core/L1-dcache-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:14:05+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.33, 1.40, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+--------------------------------------------------------------------------------------------------------------
+Benchmark                                                    Time             CPU   Iterations UserCounters...
+--------------------------------------------------------------------------------------------------------------
+I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//       4998 ns         4990 ns        22605 elements_per_op=16.384k items_per_second=820.827M/s object_array_bytes=360.448k objects_per_op=4.096k
+2026-12-04T21:14:05+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.33, 1.40, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+--------------------------------------------------------------------------------------------------------------
+Benchmark                                                    Time             CPU   Iterations UserCounters...
+--------------------------------------------------------------------------------------------------------------
+I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//       5000 ns         4994 ns        22193 elements_per_op=16.384k items_per_second=820.243M/s object_array_bytes=360.448k objects_per_op=4.096k
+2026-12-04T21:14:05+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.33, 1.40, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+--------------------------------------------------------------------------------------------------------------
+Benchmark                                                    Time             CPU   Iterations UserCounters...
+--------------------------------------------------------------------------------------------------------------
+I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//       5021 ns         5011 ns        22368 elements_per_op=16.384k items_per_second=817.324M/s object_array_bytes=360.448k objects_per_op=4.096k
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+            267865      cpu_core/cache-references/u                                             ( +-  1.84% )
+            167288      cpu_core/cache-misses/u                                                 ( +-  2.01% )
+         673357406      cpu_core/L1-dcache-loads/u                                              ( +-  0.52% )
+           1680727      cpu_core/L1-dcache-load-misses/u                                        ( +- 11.08% )
+
+       0.210322464 +- 0.000774177 seconds time elapsed  ( +-  0.37% )
+
+
+small_objects_scan
+$ taskset -c 6 perf stat -r 3 -e cpu_core/LLC-loads/u,cpu_core/LLC-load-misses/u -- build/benchmarks-release/benchmarks/container_lab_benchmarks '--benchmark_filter=^I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//$' --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02
+exit=0
+2026-12-04T21:14:05+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.33, 1.40, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+--------------------------------------------------------------------------------------------------------------
+Benchmark                                                    Time             CPU   Iterations UserCounters...
+--------------------------------------------------------------------------------------------------------------
+I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//       5028 ns         5022 ns        22309 elements_per_op=16.384k items_per_second=815.685M/s object_array_bytes=360.448k objects_per_op=4.096k
+2026-12-04T21:14:06+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.33, 1.40, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+--------------------------------------------------------------------------------------------------------------
+Benchmark                                                    Time             CPU   Iterations UserCounters...
+--------------------------------------------------------------------------------------------------------------
+I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//       5002 ns         4994 ns        22184 elements_per_op=16.384k items_per_second=820.134M/s object_array_bytes=360.448k objects_per_op=4.096k
+2026-12-04T21:14:06+08:00
+Running build/benchmarks-release/benchmarks/container_lab_benchmarks
+Run on (32 X 5600 MHz CPU s)
+CPU Caches:
+  L1 Data 48 KiB (x16)
+  L1 Instruction 32 KiB (x16)
+  L2 Unified 2048 KiB (x16)
+  L3 Unified 36864 KiB (x1)
+Load Average: 1.33, 1.40, 1.41
+***WARNING*** CPU scaling is enabled, the benchmark real time measurements may be noisy and will incur extra overhead.
+***WARNING*** ASLR is enabled, the results may have unreproducible noise in them.
+--------------------------------------------------------------------------------------------------------------
+Benchmark                                                    Time             CPU   Iterations UserCounters...
+--------------------------------------------------------------------------------------------------------------
+I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//       5003 ns         4996 ns        22235 elements_per_op=16.384k items_per_second=819.907M/s object_array_bytes=360.448k objects_per_op=4.096k
+
+ Performance counter stats for 'build/benchmarks-release/benchmarks/container_lab_benchmarks --benchmark_filter=^I/scan_uniform/small/u64/N8/n4/fixed_4096_objects//$ --benchmark_min_time=0.08s --benchmark_min_warmup_time=0.02' (3 runs):
+
+             37081      cpu_core/LLC-loads/u                                                    ( +-  2.70% )
+             19056      cpu_core/LLC-load-misses/u                                              ( +-  3.16% )
+
+       0.208246489 +- 0.001298900 seconds time elapsed  ( +-  0.62% )

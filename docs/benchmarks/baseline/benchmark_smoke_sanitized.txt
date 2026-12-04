@@ -1,0 +1,5 @@
+带泄漏检测的 ASan/UBSan 基准验证了 844 个夹具，50 个 smoke 用例成功，无 Sanitizer 诊断。
+Build: cmake --build build/benchmarks-sanitized --target container_lab_benchmarks --parallel 2
+Instrumentation: ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1
+Full logs: build/benchmarks-sanitized/{validate,smoke}.log
+Formal timings use the separate unsanitized Release executable.

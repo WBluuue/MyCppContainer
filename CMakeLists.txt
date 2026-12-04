@@ -24,3 +24,10 @@ option(
     "Enable ASan and UBSan for tests"
     OFF
 )
+
+option(MYCPPCONTAINER_ENABLE_BENCHMARKS "Build the container benchmark suite" OFF)
+if(MYCPPCONTAINER_ENABLE_BENCHMARKS)
+    # Some installed LLVM packages probe C dependencies in LLVMConfig.cmake.
+    enable_language(C)
+    add_subdirectory(benchmarks)
+endif()

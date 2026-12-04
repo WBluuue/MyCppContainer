@@ -8,3 +8,5 @@ build-*/
 .vscode/
 
 *.log
+/benchmarks/results/
+/benchmarks/scripts/__pycache__/
