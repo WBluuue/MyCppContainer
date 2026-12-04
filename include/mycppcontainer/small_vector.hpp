@@ -304,6 +304,18 @@ public:
     bool is_inline() const noexcept 
     { return static_cast<const void*>(data_)==static_cast<const void*>(buffer); }
 
+    T& operator[](std::size_t i) noexcept { return *element_ptr(i); }
+
+    const T& operator[](std::size_t i) const noexcept { return *element_ptr(i); }
+
+    T& front() noexcept { return *element_ptr(0); }
+
+    const T& front() const noexcept { return *element_ptr(0); }
+
+    T& back() noexcept { return *element_ptr(size_-1); }
+
+    const T& back() const noexcept { return *element_ptr(size_-1); }
+
 public:
     void reserve(std::size_t n)
     {
