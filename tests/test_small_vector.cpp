@@ -2306,3 +2306,120 @@ TEST_CASE("SmallVector forward ranges visit heap elements after overflow and res
     CHECK(vec.begin() + 1 == &second);
     CHECK(vec.end() - vec.begin() == 2);
 }
+
+TEST_CASE("SmallVector keeps live prefix pointers until storage is replaced",
+          "[small_vector][integrated][iterator]")
+{
+    SmallVector<int, 2> vec;
+    vec.push_back(10);
+    auto* first = vec.begin();
+
+    // 不扩容的 reserve、追加和尾删都保留第一个活元素。
+    vec.reserve(vec.capacity());
+    vec.push_back(20);
+    REQUIRE(vec.begin() == first);
+    vec.pop_back();
+    REQUIRE(vec.size() == 1);
+    REQUIRE(vec.begin() == first);
+    CHECK(*first == 10);
+
+    vec.push_back(20);
+    const auto inline_address = reinterpret_cast<std::uintptr_t>(vec.begin());
+    vec.push_back(30);
+    REQUIRE_FALSE(vec.is_inline());
+    CHECK(reinterpret_cast<std::uintptr_t>(vec.begin()) != inline_address);
+
+    // 两次扩容前只保存数值地址，扩容后从新范围重新获取迭代器。
+    const auto heap_address = reinterpret_cast<std::uintptr_t>(vec.begin());
+    vec.reserve(vec.capacity() + 1);
+    CHECK(reinterpret_cast<std::uintptr_t>(vec.begin()) != heap_address);
+    const int expected[]{10, 20, 30};
+    CHECK(std::ranges::equal(vec, expected));
+
+    const auto retained_address = reinterpret_cast<std::uintptr_t>(vec.begin());
+    const auto retained_capacity = vec.capacity();
+    vec.clear();
+    REQUIRE(vec.empty());
+    CHECK(vec.begin() == vec.end());
+    CHECK_FALSE(vec.is_inline());
+    CHECK(vec.capacity() == retained_capacity);
+    CHECK(reinterpret_cast<std::uintptr_t>(vec.begin()) == retained_address);
+
+    vec.push_back(40);
+    REQUIRE(vec.size() == 1);
+    CHECK(*vec.begin() == 40);
+}
+
+TEST_CASE("SmallVector preserves independent ranges when a heap source is copied and then moved",
+          "[small_vector][integrated][lifetime]")
+{
+    SmallVector<NoDefault, 2> source;
+    source.reserve(9);
+    (void)source.emplace_back(10);
+    (void)source.emplace_back(20);
+    REQUIRE_FALSE(source.is_inline());
+    auto* source_heap = source.begin();
+
+    // 拷贝按元素个数选内联，随后移动赋值仍接管源已经拥有的堆。
+    auto copy = std::as_const(source);
+    REQUIRE(copy.is_inline());
+    REQUIRE(copy.size() == 2);
+    CHECK(copy.begin() != source_heap);
+
+    SmallVector<NoDefault, 2> target;
+    (void)target.emplace_back(30);
+    target = std::move(source);
+    REQUIRE_FALSE(target.is_inline());
+    REQUIRE(target.begin() == source_heap);
+    REQUIRE(target.size() == 2);
+    check_default_state(source);
+
+    copy.front().value = 11;
+    (void)source.emplace_back(40);
+    const int copied_values[]{11, 20};
+    const int moved_values[]{10, 20};
+    const int reused_values[]{40};
+    CHECK(std::ranges::equal(copy, copied_values, {}, &NoDefault::value));
+    CHECK(std::ranges::equal(target, moved_values, {}, &NoDefault::value));
+    CHECK(std::ranges::equal(source, reused_values, {}, &NoDefault::value));
+}
+
+TEST_CASE("SmallVector cleans up when committing an inline copy assignment throws",
+          "[small_vector][integrated][exception][lifetime]")
+{
+    GrowthCounts source_counts;
+    GrowthCounts target_counts;
+    {
+        SmallVector<GrowthProbe<false>, 2> source;
+        (void)source.emplace_back(source_counts, 10);
+        (void)source.emplace_back(source_counts, 20);
+        SmallVector<GrowthProbe<false>, 2> target;
+        target.reserve(9);
+        (void)target.emplace_back(target_counts, 30);
+        REQUIRE_FALSE(target.is_inline());
+
+        // 临时副本的两次复制成功，提交时第一次成功、第二次抛出。
+        source_counts.copies_before_throw = 3;
+        REQUIRE_THROWS_AS(target = std::as_const(source), std::runtime_error);
+
+        check_default_state(target);
+        CHECK(target_counts.live == 0);
+        CHECK(target_counts.destroyed == 1);
+        REQUIRE(source.size() == 2);
+        REQUIRE(source.is_inline());
+        CHECK(source[0].value == 10);
+        CHECK(source[1].value == 20);
+        CHECK(source_counts.live == 2);
+        CHECK(source_counts.copy_attempts == 4);
+        CHECK(source_counts.moves == 0);
+        CHECK(source_counts.destroyed == 3); // 临时副本的两个元素和目标已构造的前缀。
+
+        (void)target.emplace_back(target_counts, 40);
+        REQUIRE(target.size() == 1);
+        CHECK(target.begin()->value == 40);
+    }
+    CHECK(source_counts.live == 0);
+    CHECK(source_counts.destroyed == 5);
+    CHECK(target_counts.live == 0);
+    CHECK(target_counts.destroyed == 2);
+}
