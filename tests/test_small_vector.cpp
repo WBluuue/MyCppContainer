@@ -86,13 +86,13 @@ static_assert(noexcept(std::declval<const EmptyVector&>().back()));
 using Iterator = EmptyVector::iterator;
 using ConstIterator = EmptyVector::const_iterator;
 
-// 两种迭代器都支持多遍扫描。内联槽的遍历不承诺连续迭代器语义。
-static_assert(std::forward_iterator<Iterator>);
-static_assert(std::forward_iterator<ConstIterator>);
-static_assert(std::ranges::forward_range<EmptyVector>);
-static_assert(std::ranges::forward_range<const EmptyVector>);
-static_assert(!std::contiguous_iterator<Iterator>);
-static_assert(!std::contiguous_iterator<ConstIterator>);
+// 与 Vector 一样，两种迭代器直接使用同一数组中的指针。
+static_assert(std::is_same_v<Iterator, int*>);
+static_assert(std::is_same_v<ConstIterator, const int*>);
+static_assert(std::contiguous_iterator<Iterator>);
+static_assert(std::contiguous_iterator<ConstIterator>);
+static_assert(std::ranges::contiguous_range<EmptyVector>);
+static_assert(std::ranges::contiguous_range<const EmptyVector>);
 static_assert(std::is_same_v<std::iter_reference_t<Iterator>, int&>);
 static_assert(std::is_same_v<std::iter_reference_t<ConstIterator>, const int&>);
 static_assert(std::is_same_v<decltype(std::declval<EmptyVector&>().begin()), Iterator>);
@@ -2208,7 +2208,9 @@ TEST_CASE("SmallVector inline forward iterators visit live objects and advance i
     auto saved = pos;
     REQUIRE(pos != vec.end());
     CHECK(std::addressof(*pos) == &first);
-    CHECK(pos.operator->() == &first);
+    CHECK(std::to_address(pos) == &first);
+    CHECK(vec.begin() + 1 == &second);
+    CHECK(vec.end() - vec.begin() == 3);
 
     // 后置递增返回旧位置，保存的迭代器仍能访问第一个对象。
     auto previous = pos++;
@@ -2244,7 +2246,7 @@ TEST_CASE("SmallVector const forward iterators work with range-for and ranges al
     auto found = std::ranges::find(view, 20, &NoDefault::value);
     static_assert(std::is_same_v<decltype(*found), const NoDefault&>);
     REQUIRE(found != view.end());
-    CHECK(found.operator->() == &second);
+    CHECK(std::to_address(found) == &second);
     CHECK(found->value == 20);
     CHECK(std::ranges::find(view, 99, &NoDefault::value) == view.end());
     CHECK(std::ranges::distance(view.begin(), view.end()) == 3);
@@ -2284,9 +2286,23 @@ TEST_CASE("SmallVector forward ranges visit heap elements after overflow and res
     // 扩容后重新从容器取得迭代器，原范围不再使用。
     vec.reserve(9);
     const auto& view = vec;
+    CHECK(view.cbegin() == view.data());
+    CHECK(view.cend() - view.cbegin() == 3);
     auto tail = std::ranges::find(view.cbegin(), view.cend(), 31, &OverAligned::value);
     REQUIRE(tail != view.cend());
     CHECK(std::addressof(*tail) == &view[2]);
     ++tail;
     CHECK(tail == view.cend());
+
+    auto* heap = vec.begin();
+    SmallVector moved(std::move(vec));
+    CHECK(moved.begin() == heap);
+    REQUIRE(vec.is_inline());
+    CHECK(vec.begin() == vec.end());
+
+    // 堆移走后，源重新使用本对象的内联数组。
+    (void)vec.emplace_back(OverAligned{40});
+    auto& second = vec.emplace_back(OverAligned{50});
+    CHECK(vec.begin() + 1 == &second);
+    CHECK(vec.end() - vec.begin() == 2);
 }

@@ -16,8 +16,10 @@ template<typename T,std::size_t N>
 class SmallVector
 {
 private:
+    using InlineArray=T[N];
+
     alignas(T) std::byte buffer[sizeof(T)*N];   
-    T* data_{reinterpret_cast<T*>(buffer)};
+    T* data_{inline_data()};
     std::size_t size_{0};
     std::size_t capacity_{N};
 
@@ -25,6 +27,11 @@ private:
     using Trait=std::allocator_traits<Alloc>;
 
     [[no_unique_address]] Alloc alloc{};
+
+    T* inline_data() noexcept
+    {
+        return *std::launder(reinterpret_cast<InlineArray*>(&buffer));
+    }
 
     //return slot address if inline
     T* inline_slot(std::size_t i) noexcept
@@ -153,7 +160,7 @@ public:
                         std::destroy_at(data_+j);
                     }
                     Trait::deallocate(alloc,data_,other.capacity_);
-                    data_=reinterpret_cast<T*>(buffer);
+                    data_=inline_data();
                     throw;
                 }
             }
@@ -214,7 +221,7 @@ public:
             capacity_=other.capacity_;
             size_=other.size_;
 
-            other.data_=reinterpret_cast<T*>(other.buffer);
+            other.data_=other.inline_data();
             other.capacity_=N;
             other.size_=0;
         }
@@ -234,7 +241,7 @@ public:
         if(!is_inline())
         {
             Trait::deallocate(alloc,data_,capacity_);
-            data_=reinterpret_cast<T*>(buffer);
+            data_=inline_data();
             capacity_=N;
         }
 
@@ -274,7 +281,7 @@ public:
             capacity_=other.capacity_;
             size_=other.size_;
 
-            other.data_=reinterpret_cast<T*>(other.buffer);
+            other.data_=other.inline_data();
             other.capacity_=N;
             other.size_=0;
         }
@@ -315,6 +322,21 @@ public:
     T& back() noexcept { return *element_ptr(size_-1); }
 
     const T& back() const noexcept { return *element_ptr(size_-1); }
+
+    using iterator=T*;
+    using const_iterator=const T*;
+
+    iterator begin() noexcept { return data_; }
+
+    const_iterator begin() const noexcept { return data_; }
+
+    iterator end() noexcept { return data_+size_; }
+
+    const_iterator end() const noexcept { return data_+size_; }
+
+    const_iterator cbegin() const noexcept { return data_; }
+
+    const_iterator cend() const noexcept { return data_+size_; }
 
 public:
     void reserve(std::size_t n)
