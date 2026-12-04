@@ -66,6 +66,20 @@ static_assert(noexcept(std::declval<const EmptyVector&>().capacity()));
 static_assert(noexcept(std::declval<const EmptyVector&>().empty()));
 static_assert(noexcept(std::declval<const EmptyVector&>().is_inline()));
 
+// 下标和首尾访问返回活元素的引用，并保留容器的 const 限定。
+static_assert(std::is_same_v<decltype(std::declval<EmptyVector&>()[std::size_t{}]), int&>);
+static_assert(std::is_same_v<decltype(std::declval<const EmptyVector&>()[std::size_t{}]), const int&>);
+static_assert(std::is_same_v<decltype(std::declval<EmptyVector&>().front()), int&>);
+static_assert(std::is_same_v<decltype(std::declval<const EmptyVector&>().front()), const int&>);
+static_assert(std::is_same_v<decltype(std::declval<EmptyVector&>().back()), int&>);
+static_assert(std::is_same_v<decltype(std::declval<const EmptyVector&>().back()), const int&>);
+static_assert(noexcept(std::declval<EmptyVector&>()[std::size_t{}]));
+static_assert(noexcept(std::declval<const EmptyVector&>()[std::size_t{}]));
+static_assert(noexcept(std::declval<EmptyVector&>().front()));
+static_assert(noexcept(std::declval<const EmptyVector&>().front()));
+static_assert(noexcept(std::declval<EmptyVector&>().back()));
+static_assert(noexcept(std::declval<const EmptyVector&>().back()));
+
 template<class T, std::size_t N>
 void check_default_state(const SmallVector<T, N>& vec)
 {
@@ -2016,4 +2030,108 @@ TEST_CASE("SmallVector copy assignment can read a source owned by an old target 
     REQUIRE(target.data() != nullptr);
     CHECK(target.data()->value == 42);
     CHECK(target.data()->owner == nullptr);
+}
+
+TEST_CASE("SmallVector accessors refer to the live inline objects",
+          "[small_vector][element_access][lifetime]")
+{
+    InlineCounts counts;
+    SmallVector<InlineElement, 3> vec;
+    auto& first = vec.emplace_back(counts, 10);
+    auto& middle = vec.emplace_back(counts, 20);
+    auto& last = vec.emplace_back(counts, 30);
+    REQUIRE(vec.is_inline());
+    REQUIRE(vec.size() == 3);
+    const auto& view = vec;
+
+    // 用 emplace_back 返回的引用确认对象身份，避免把内联 data() 当作 T 数组。
+    CHECK(&vec[0] == &first);
+    CHECK(&vec[1] == &middle);
+    CHECK(&vec[2] == &last);
+    CHECK(&vec.front() == &first);
+    CHECK(&vec.back() == &last);
+    CHECK(&view.front() == &first);
+    CHECK(&view[1] == &middle);
+    CHECK(&view.back() == &last);
+
+    vec.front().value = 11;
+    vec[1].value = 21;
+    vec.back().value = 31;
+    CHECK(view[0].value == 11);
+    CHECK(view[1].value == 21);
+    CHECK(view[2].value == 31);
+    CHECK(counts.attempts == 3);
+    CHECK(counts.live == 3);
+    CHECK(counts.destroyed == 0);
+}
+
+TEST_CASE("SmallVector accessors find aligned heap elements after inline overflow",
+          "[small_vector][element_access][alignment]")
+{
+    SmallVector<OverAligned, 2> vec;
+    (void)vec.emplace_back(OverAligned{10});
+    auto& inline_second = vec.emplace_back(OverAligned{20});
+    REQUIRE(vec.is_inline());
+    CHECK(&vec[1] == &inline_second);
+    CHECK(reinterpret_cast<std::uintptr_t>(&vec[1]) % alignof(OverAligned) == 0);
+
+    // 溢出后只从容器重新取得引用，检查访问器已切换到堆模式。
+    auto& tail = vec.emplace_back(OverAligned{30});
+    REQUIRE_FALSE(vec.is_inline());
+    REQUIRE(vec.size() == 3);
+    auto* heap = vec.data();
+    REQUIRE(heap != nullptr);
+    const auto& view = vec;
+    CHECK(&vec.front() == heap);
+    CHECK(&vec.back() == &tail);
+    CHECK(&view.front() == heap);
+    CHECK(&view[1] == heap + 1);
+    CHECK(&view.back() == heap + 2);
+    CHECK(reinterpret_cast<std::uintptr_t>(&view[1]) % alignof(OverAligned) == 0);
+    CHECK(view[0].value == 10);
+    CHECK(view[1].value == 20);
+    CHECK(view[2].value == 30);
+
+    vec[1].value = 21;
+    CHECK(view[1].value == 21);
+}
+
+TEST_CASE("SmallVector front and back follow the live range after pop and reuse",
+          "[small_vector][element_access][lifetime]")
+{
+    SmallVector<NoDefault, 3> vec;
+    SECTION("inline storage")
+    {
+        REQUIRE(vec.is_inline());
+    }
+    SECTION("reserved heap storage")
+    {
+        vec.reserve(9);
+        REQUIRE_FALSE(vec.is_inline());
+    }
+
+    const auto& view = vec;
+    auto& first = vec.emplace_back(10);
+    REQUIRE(vec.size() == 1);
+    CHECK(&vec.front() == &first);
+    CHECK(&vec.back() == &first);
+    CHECK(&view.front() == &view.back());
+
+    auto& second = vec.emplace_back(20);
+    REQUIRE(vec.size() == 2);
+    CHECK(&view.front() == &first);
+    CHECK(&view.back() == &second);
+
+    // 尾端由 size 决定，pop 后只访问剩下的对象。
+    vec.pop_back();
+    REQUIRE(vec.size() == 1);
+    CHECK(&vec.back() == &first);
+    CHECK(view.back().value == 10);
+
+    vec.clear();
+    auto& replacement = vec.emplace_back(30);
+    REQUIRE(vec.size() == 1);
+    CHECK(&view.front() == &replacement);
+    CHECK(&view.back() == &replacement);
+    CHECK(view[0].value == 30);
 }
