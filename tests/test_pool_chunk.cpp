@@ -51,10 +51,10 @@ void check_empty(const PoolChunk& chunk)
 
 const std::byte* mark_chunk(PoolChunk& chunk, std::size_t index)
 {
-    // 显式开始字节数组的生命周期，使测试也适用于 LWG 3471 修正前的 PMR 契约。
+    // PoolChunk 构造时已开始字节数组的生命周期，直接写入标记。
     REQUIRE(chunk.data() != nullptr);
     REQUIRE(chunk.bytes() == chunkBytes);
-    auto* bytes = ::new (static_cast<void*>(chunk.data())) std::byte[chunkBytes];
+    auto* bytes = chunk.data();
     bytes[0] = static_cast<std::byte>(index + 1);
     bytes[chunkBytes - 1] = static_cast<std::byte>(index + 32);
     return bytes;

@@ -15,6 +15,12 @@
 namespace mycppcontainer
 {
 
+enum class CapacityPolicy
+{
+    Fixed,
+    Growable
+};
+
 class FixedBlockPool
 {
 private:
@@ -30,37 +36,60 @@ private:
 
     // The caller keeps the upstream alive until the pool is destroyed.
     std::pmr::memory_resource* const upstream_;
+    const CapacityPolicy policy_;
     SmallVector<detail::PoolChunk,4> chunks_;
+    std::size_t next_chunk_index_{0};
     std::byte* cursor_{nullptr};
     std::byte* end_{nullptr};
     FreeNode* free_head_{nullptr};
 
+    std::size_t chunk_count_limit() const noexcept
+    {
+        using Alloc=std::allocator<detail::PoolChunk>;
+        const auto metadataLimit=std::allocator_traits<Alloc>::max_size(Alloc{});
+        const auto blockLimit=std::numeric_limits<std::size_t>::max()/blocks_per_chunk_;
+        return std::min(metadataLimit,blockLimit);
+    }
+
+    void append_chunk()
+    {
+        if(chunks_.size()==chunk_count_limit())
+        {
+            throw std::length_error("FixedBlockPool: chunk count exceeds capacity limit");
+        }
+        chunks_.emplace_back(chunk_bytes(),alignment_,*upstream_);
+    }
+
+    void activate_next_chunk() noexcept
+    {
+        auto& chunk=chunks_[next_chunk_index_];
+        cursor_=chunk.data();
+        end_=cursor_+chunk.bytes();
+        ++next_chunk_index_;
+    }
+
     void* allocate_slow()
     {
-        if(!chunks_.empty())
+        if(next_chunk_index_==chunks_.size())
         {
-            throw std::bad_alloc{};
+            if(!chunks_.empty() && policy_==CapacityPolicy::Fixed)
+            {
+                throw std::bad_alloc{};
+            }
+            append_chunk();
         }
 
-        const std::size_t bytes=chunk_bytes();
-        auto& chunk=chunks_.emplace_back(bytes,alignment_,*upstream_);
-        // Establish an array for pointer arithmetic under the original C++20 PMR contract.
-        auto* start=::new (static_cast<void*>(chunk.data())) std::byte[bytes];
-        if(start==nullptr)
-        {
-            chunks_.pop_back();
-            throw std::bad_alloc{};
-        }
-
-        end_=start+bytes;
-        cursor_=start+stride_;
-        return start;
+        activate_next_chunk();
+        auto* block=cursor_;
+        cursor_+=stride_;
+        return block;
     }
 
 public:
     FixedBlockPool(std::size_t blockSize,std::size_t alignment,std::size_t blocksPerChunk,
-                   std::pmr::memory_resource& upstream=*std::pmr::new_delete_resource())
-        :block_size_(blockSize),blocks_per_chunk_(blocksPerChunk),upstream_(&upstream)
+                   std::pmr::memory_resource& upstream=*std::pmr::new_delete_resource(),
+                   CapacityPolicy policy=CapacityPolicy::Fixed)
+        :block_size_(blockSize),blocks_per_chunk_(blocksPerChunk),upstream_(&upstream),policy_(policy)
     {
         if(blockSize==0)
         {
@@ -73,6 +102,10 @@ public:
         if(blocksPerChunk==0)
         {
             throw std::invalid_argument("FixedBlockPool: blocks per chunk must be positive");
+        }
+        if(policy!=CapacityPolicy::Fixed && policy!=CapacityPolicy::Growable)
+        {
+            throw std::invalid_argument("FixedBlockPool: invalid capacity policy");
         }
 
         alignment_=std::max(alignment,alignof(FreeNode));
@@ -127,6 +160,52 @@ public:
             free_head_=std::construct_at(static_cast<FreeNode*>(p),FreeNode{free_head_});
         }
     }
+
+    void reserve_blocks(std::size_t n)
+    {
+        if(n<=capacity_blocks())
+        {
+            return;
+        }
+
+        const std::size_t required=n/blocks_per_chunk_+(n%blocks_per_chunk_!=0);
+        if(required>chunk_count_limit())
+        {
+            throw std::length_error("FixedBlockPool: reserve exceeds capacity limit");
+        }
+
+        const std::size_t oldSize=chunks_.size();
+        chunks_.reserve(required);
+        try
+        {
+            while(chunks_.size()<required)
+            {
+                append_chunk();
+            }
+        }
+        catch(...)
+        {
+            while(chunks_.size()>oldSize)
+            {
+                chunks_.pop_back();
+            }
+            throw;
+        }
+    }
+
+    // Finish any required user object destruction before invalidating all blocks.
+    void release() noexcept
+    {
+        free_head_=nullptr;
+        cursor_=nullptr;
+        end_=nullptr;
+        next_chunk_index_=0;
+        chunks_.clear();
+    }
+
+    std::size_t capacity_blocks() const noexcept { return chunks_.size()*blocks_per_chunk_; }
+
+    std::size_t chunk_count() const noexcept { return chunks_.size(); }
 
     std::size_t block_size() const noexcept { return block_size_; }
 

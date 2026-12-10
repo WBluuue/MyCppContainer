@@ -3,6 +3,7 @@
 #include<bit>
 #include<cstddef>
 #include<memory_resource>
+#include<new>
 #include<stdexcept>
 #include<utility>
 
@@ -14,15 +15,16 @@ class PoolChunk
 private:
     // The upstream is borrowed and must outlive the allocation.
     std::pmr::memory_resource* upstream_;
+    void* storage_;
     std::byte* data_;
     std::size_t bytes_;
     std::size_t alignment_;
 
     void release_storage() noexcept
     {
-        if(data_!=nullptr)
+        if(storage_!=nullptr)
         {
-            upstream_->deallocate(data_,bytes_,alignment_);
+            upstream_->deallocate(storage_,bytes_,alignment_);
         }
     }
 
@@ -39,7 +41,21 @@ public:
             throw std::invalid_argument("PoolChunk: alignment must be a power of two");
         }
 
-        data_=static_cast<std::byte*>(upstream_->allocate(bytes_,alignment_));
+        storage_=upstream_->allocate(bytes_,alignment_);
+        try
+        {
+            // Establish the array for pointer arithmetic under the original C++20 PMR contract.
+            data_=::new (storage_) std::byte[bytes_];
+            if(data_==nullptr)
+            {
+                throw std::bad_alloc{};
+            }
+        }
+        catch(...)
+        {
+            release_storage();
+            throw;
+        }
     }
 
     ~PoolChunk() noexcept
@@ -52,6 +68,7 @@ public:
 
     PoolChunk(PoolChunk&& other) noexcept
         :upstream_(std::exchange(other.upstream_,nullptr)),
+         storage_(std::exchange(other.storage_,nullptr)),
          data_(std::exchange(other.data_,nullptr)),
          bytes_(std::exchange(other.bytes_,0)),
          alignment_(std::exchange(other.alignment_,0))
@@ -63,6 +80,7 @@ public:
         {
             release_storage();
             upstream_=std::exchange(other.upstream_,nullptr);
+            storage_=std::exchange(other.storage_,nullptr);
             data_=std::exchange(other.data_,nullptr);
             bytes_=std::exchange(other.bytes_,0);
             alignment_=std::exchange(other.alignment_,0);

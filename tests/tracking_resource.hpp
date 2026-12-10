@@ -104,7 +104,12 @@ public:
 
     void fail_next_allocation() noexcept
     {
-        fail_on_call_ = allocate_calls + 1;
+        fail_allocation_after(0);
+    }
+
+    void fail_allocation_after(std::size_t calls) noexcept
+    {
+        fail_on_call_ = allocate_calls + calls + 1;
     }
 
     bool owns(const void* data, std::size_t bytes, std::size_t alignment) const noexcept
