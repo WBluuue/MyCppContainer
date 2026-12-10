@@ -46,6 +46,140 @@ inline slots, plus heap growth, `reserve`, append, element access, pointer
 iterators, and copy/move operations. See the header for type constraints and
 storage-mode and exception-safety details.
 
+### FixedBlockPool
+
+Include `<mycppcontainer/fixed_block_pool.hpp>` to use
+`mycppcontainer::FixedBlockPool`. Construct it with a positive Block size,
+a power-of-two alignment, and a positive Block count per Chunk. The optional
+PMR upstream defaults to `std::pmr::new_delete_resource()`. Keep it alive
+until the pool is destroyed. The pool computes a stride and effective
+alignment that accommodate both the requested layout and its free-list node.
+
+- `allocate()` returns one Block of raw storage. It reuses a returned Block
+  before using the current Chunk's unused storage.
+- `deallocate(ptr) noexcept` returns a live allocation to the pool. Pass the
+  start of a Block still checked out from this pool, or `nullptr` for a no-op.
+  Finish any required object destruction before returning the Block.
+- `reserve_blocks(n)` prepares capacity for at least `n` total Blocks when
+  needed, rounding up to whole Chunks. Existing allocations stay valid.
+- `release() noexcept` returns every Chunk, invalidates previous allocations,
+  and leaves the pool ready for lazy reuse. Destroy user objects before
+  releasing or destroying the pool.
+
+`CapacityPolicy::Fixed` is the default. It can acquire its first Chunk on
+demand and accepts explicit reserves. Once held capacity is exhausted, it
+throws `std::bad_alloc`. `CapacityPolicy::Growable` can acquire additional
+Chunks on demand. `capacity_blocks()` and `chunk_count()` report held storage.
+`block_size()`, `alignment()`, `stride()`, `blocks_per_chunk()` and
+`chunk_bytes()` report the layout.
+
+```cpp
+#include <mycppcontainer/fixed_block_pool.hpp>
+#include <memory>
+
+int main()
+{
+    mycppcontainer::FixedBlockPool pool(sizeof(int), alignof(int), 16);
+    void* block = pool.allocate();
+    auto* value = std::construct_at(static_cast<int*>(block), 42);
+    std::destroy_at(value);
+    pool.deallocate(block);
+}
+```
+
+### ObjectPool V0
+
+Include `<mycppcontainer/object_pool.hpp>` to use
+`mycppcontainer::ObjectPool<T>`. The pool takes a Block count per Chunk, a
+borrowed PMR upstream that defaults to `std::pmr::new_delete_resource()`, and a
+`mycppcontainer::CapacityPolicy` that defaults to `Fixed`. Keep the upstream
+alive for the pool's lifetime. `T` must be a complete, non-array object type
+without const or volatile qualification and with a nonthrowing destructor.
+The pool is single-threaded, noncopyable and nonmovable.
+
+- `create(args...)` forwards arguments to `T` and returns a live `T*`. If
+  construction throws, the pool returns the Block to its free list and
+  propagates the exception. Chunk capacity acquired during the call may remain.
+- `destroy(ptr) noexcept` requires a live object from `create` on the same
+  pool. It ends the object's lifetime and makes its Block available for reuse.
+- `reserve_objects(n)` requests total object storage capacity, rounded up to
+  whole Chunks. It constructs zero objects and makes no page-prefault guarantee.
+- `release() noexcept` returns held Chunks and leaves the pool reusable.
+  Pair every successful `create` with `destroy`, and finish all such calls
+  before releasing or destroying the pool.
+
+`Fixed` acquires a first Chunk on demand and accepts explicit reservations.
+Once that capacity is exhausted, a request without a returned Block throws
+`std::bad_alloc`. `Growable` can acquire another Chunk on demand.
+
+```cpp
+#include <mycppcontainer/object_pool.hpp>
+#include <string>
+
+int main()
+{
+    mycppcontainer::ObjectPool<std::string> pool(8);
+    pool.reserve_objects(8);
+    auto* message = pool.create("hello");
+    pool.destroy(message);
+    pool.release();
+}
+```
+
+### ArenaAllocator
+
+Include `<mycppcontainer/arena_allocator.hpp>` to use
+`mycppcontainer::ArenaAllocator`. It acquires raw storage lazily from a
+borrowed PMR upstream that defaults to `std::pmr::new_delete_resource()`.
+Use it from one thread and keep upstream callbacks non-reentrant. The
+upstream must outlive the arena and satisfy the PMR resource contract.
+The initial ordinary Slab size defaults to 4096 bytes.
+
+- `allocate(bytes, alignment)` returns raw storage. Use a positive byte count
+  and a nonzero power-of-two alignment. The default is
+  `alignof(std::max_align_t)`. Ordinary allocations advance a bump pointer in
+  the active Slab. Each new ordinary Slab doubles the planned size for the next
+  refill, saturating at the Slab size limit.
+- Requests larger than the next planned ordinary Slab size get a dedicated
+  Slab using the requested size and alignment. The request leaves the ordinary
+  cursor and growth state intact. Allocations keep their addresses across Slab
+  growth.
+- `reset() noexcept` returns every Large Slab and all ordinary Slabs after the
+  first. It rewinds the retained Slab and restores the next ordinary Slab size
+  and large-allocation threshold to the saturated double of the initial size.
+  With zero ordinary Slabs, `reset()` has the same effect as `release()`.
+- `release() noexcept` returns all Slabs and restores the initial Slab size as
+  the next ordinary Slab size and large-allocation threshold. Allocation remains
+  lazy on reuse.
+
+Both operations invalidate all previous allocations, including those in a
+retained Slab. They keep the existing metadata capacity and acquire no new
+storage. The caller manages object lifetimes and must finish any required
+destruction and resource cleanup before `reset()`, `release()` or arena
+destruction.
+
+```cpp
+#include <mycppcontainer/arena_allocator.hpp>
+
+int main()
+{
+    mycppcontainer::ArenaAllocator arena(1024);
+    (void)arena.allocate(64, 16);
+    arena.reset();
+    (void)arena.allocate(8192, 64);
+    arena.release();
+}
+```
+
+### Allocator limits
+
+The three allocators are single-threaded, non-reentrant, noncopyable and
+nonmovable. Their upstream resources determine supported alignments and when
+returned storage is reclaimed. Arena allocations are reclaimed in bulk, and
+its alignment arithmetic assumes the pointer representation of the validated
+Linux x86-64 target. Using storage after a Block has been returned is outside
+the contract, even when the pool still owns its backing Chunk.
+
 ## Design highlights
 
 Vector separates raw storage from element lifetime through `allocator_traits`.
@@ -191,6 +325,17 @@ The build also runs Catch2 test discovery. Its verbose output should show
 
 ## Testing and correctness
 
+### Allocator correctness baseline
+
+`allocator-baseline` identifies the correctness baseline for FixedBlockPool,
+ObjectPool and ArenaAllocator. Full Debug, Release and ASan/UBSan runs each
+passed 288/288 CTest cases. The suite includes 38 FixedBlockPool, 9 ObjectPool,
+22 ArenaAllocator, 13 PoolChunk and 206 container and smoke cases. The sanitizer
+run included leak detection. The Release build reproduced two existing
+`SmallVector<NoDefault>` `-Warray-bounds` warnings.
+
+### Container performance baseline
+
 The measured source is the commit identified by `smallvector-baseline`. Its
 measurement-round checks covered 88 Vector, 51 UniquePtr, 66 SmallVector and
 one smoke case.
@@ -325,11 +470,17 @@ See the [benchmark runner](benchmarks/scripts/run_baseline.py) and
 
 ## Roadmap
 
-- **Complete** — Vector, UniquePtr, SmallVector, and the baseline benchmark suite.
-- **Next** — Pool Allocator, the final major component planned for the lab.
-- **Deferred** — Trivial-type bulk relocation, copy-assignment capacity reuse,
-  non-trivial append profiling, metadata compression, growth-policy experiments,
-  more precise hardware counters, and investigation of the two Release warnings.
+- **Complete** — Vector, UniquePtr, SmallVector and their benchmark suite.
+  FixedBlockPool, ObjectPool and ArenaAllocator are at `allocator-baseline`.
+- **Next** — Run the Allocator Benchmark and finish its report and project
+  documentation. This concludes MyCppContainer.
+- **MyCppAllocator** — Migrate FixedBlockPool, ObjectPool and ArenaAllocator to
+  the standalone project. Continue with SegregatedPoolAllocator, PMR and STL
+  adapters, and advanced allocator optimization there.
+- **Deferred container work** — Trivial-type bulk relocation, copy-assignment
+  capacity reuse, non-trivial append profiling, metadata compression,
+  growth-policy experiments, more precise hardware counters, and investigation
+  of the two Release warnings.
 
 ## References
 
@@ -340,6 +491,9 @@ The repository sources define the behavior documented here:
 - [UniquePtr behavioral specifications and regression tests](tests/test_unique_ptr.cpp)
 - [Behavioral specifications and regression tests](tests/test_vector.cpp)
 - [SmallVector implementation](include/mycppcontainer/small_vector.hpp)
+- [FixedBlockPool implementation](include/mycppcontainer/fixed_block_pool.hpp)
+- [ObjectPool implementation](include/mycppcontainer/object_pool.hpp)
+- [ArenaAllocator implementation](include/mycppcontainer/arena_allocator.hpp)
 - [LLVM SmallVector reference implementation](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/ADT/SmallVector.h)
 - [CMake target configuration](CMakeLists.txt)
 - [Catch2 and CTest integration](tests/CMakeLists.txt)
