@@ -33,7 +33,6 @@ class ArenaAllocator
 private:
     const std::size_t initial_slab_size_;
     std::size_t next_slab_size_;
-    // The caller keeps the upstream alive until the arena is destroyed.
     std::pmr::memory_resource* const upstream_;
     SmallVector<detail::PoolChunk,4> slabs_;
     SmallVector<detail::PoolChunk,4> large_slabs_;
@@ -113,6 +112,40 @@ public:
         next_slab_size_=detail::grow_arena_slab_size(next_slab_size_);
 
         return try_allocate(bytes,alignment);
+    }
+
+    void reset() noexcept
+    {
+        if(slabs_.empty())
+        {
+            release();
+            return;
+        }
+
+        cursor_=nullptr;
+        end_=nullptr;
+
+        large_slabs_.clear();
+        while(slabs_.size()>1)
+        {
+            slabs_.pop_back();
+        }
+
+        auto& slab=slabs_.front();
+        cursor_=slab.data();
+        end_=cursor_+slab.bytes();
+        next_slab_size_=detail::grow_arena_slab_size(initial_slab_size_);
+    }
+
+    void release() noexcept
+    {
+        cursor_=nullptr;
+        end_=nullptr;
+
+        slabs_.clear();
+        large_slabs_.clear();
+
+        next_slab_size_=initial_slab_size_;
     }
 };
 

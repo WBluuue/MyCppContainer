@@ -85,6 +85,28 @@ int main()
 }
 ```
 
+### ArenaAllocator
+
+Include `<mycppcontainer/arena_allocator.hpp>` to use
+`mycppcontainer::ArenaAllocator`. It acquires raw storage lazily from a
+borrowed PMR upstream that defaults to `std::pmr::new_delete_resource()`.
+Use it from one thread and keep upstream callbacks non-reentrant. The
+upstream must outlive the arena and satisfy the PMR resource contract.
+
+- `reset() noexcept` returns every Large Slab and all ordinary Slabs after the
+  first. It rewinds the retained Slab and restores the next ordinary Slab size
+  and large-allocation threshold to the saturated double of the initial size.
+  With zero ordinary Slabs, `reset()` has the same effect as `release()`.
+- `release() noexcept` returns all Slabs and restores the initial Slab size as
+  the next ordinary Slab size and large-allocation threshold. Allocation remains
+  lazy on reuse.
+
+Both operations invalidate all previous allocations, including those in a
+retained Slab. They keep the existing metadata capacity and acquire no new
+storage. The caller manages object lifetimes and must finish any required
+destruction and resource cleanup before `reset()`, `release()` or arena
+destruction.
+
 ## Design highlights
 
 Vector separates raw storage from element lifetime through `allocator_traits`.

@@ -12,6 +12,7 @@
 #include <new>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 
 namespace
 {
@@ -24,6 +25,8 @@ static_assert(!std::is_copy_constructible_v<ArenaAllocator>);
 static_assert(!std::is_copy_assignable_v<ArenaAllocator>);
 static_assert(!std::is_move_constructible_v<ArenaAllocator>);
 static_assert(!std::is_move_assignable_v<ArenaAllocator>);
+static_assert(noexcept(std::declval<ArenaAllocator&>().reset()));
+static_assert(noexcept(std::declval<ArenaAllocator&>().release()));
 
 constexpr auto slabSizeLimit = static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max());
 static_assert(mycppcontainer::detail::grow_arena_slab_size(slabSizeLimit / 2) == slabSizeLimit - 1);
@@ -502,4 +505,164 @@ TEST_CASE("ArenaAllocator enforces the slab limit on both allocation paths",
     CHECK(resource.requested_bytes == slabSizeLimit);
     CHECK(resource.requested_alignment == 64);
     CHECK(resource.deallocate_calls == 0);
+}
+
+TEST_CASE("ArenaAllocator stays lazy when resetting or releasing an empty arena",
+          "[arena_allocator]")
+{
+    TrackingResource resource;
+    {
+        ArenaAllocator arena(8, resource);
+        arena.reset();
+        arena.release();
+        arena.reset();
+        arena.release();
+        CHECK(resource.allocate_calls == 0);
+    }
+    check_released(resource, 0);
+}
+
+TEST_CASE("ArenaAllocator reset returns large-only storage and restores the initial threshold",
+          "[arena_allocator]")
+{
+    TrackingResource resource;
+    {
+        ArenaAllocator arena(8, resource);
+        CHECK(resource.owns(arena.allocate(9, 128), 9, 128));
+        CHECK(resource.owns(arena.allocate(17, 64), 17, 64));
+
+        arena.reset();
+        check_released(resource, 2);
+        CHECK(resource.allocate_calls == 2);
+
+        CHECK(resource.owns(arena.allocate(9, 128), 9, 128));
+        CHECK(resource.owns(arena.allocate(8, 8), 8, 8));
+        CHECK(resource.allocate_calls == 4);
+    }
+    check_released(resource, 4);
+}
+
+TEST_CASE("ArenaAllocator repeated reset rewinds a single ordinary slab",
+          "[arena_allocator]")
+{
+    TrackingResource resource;
+    {
+        ArenaAllocator arena(15, resource);
+        auto* first = arena.allocate(13, 128);
+        REQUIRE(resource.owns(first, 15, 128));
+        const auto firstAddress = reinterpret_cast<std::uintptr_t>(first);
+
+        arena.reset();
+        arena.reset();
+        CHECK(resource.outstanding_allocations == 1);
+        CHECK(resource.deallocate_calls == 0);
+        CHECK(resource.allocate_calls == 1);
+
+        // 只检查新分配的地址，不访问 reset 前发出的存储。
+        auto* reused = arena.allocate(15, 128);
+        CHECK(resource.owns(reused, 15, 128));
+        CHECK(reinterpret_cast<std::uintptr_t>(reused) == firstAddress);
+        CHECK(resource.allocate_calls == 1);
+    }
+    check_released(resource, 1);
+}
+
+TEST_CASE("ArenaAllocator reset retains the first ordinary slab after metadata growth",
+          "[arena_allocator]")
+{
+    constexpr std::array<std::size_t, 5> sizes{8, 16, 32, 64, 128};
+    TrackingResource resource;
+    std::size_t expected = sizes.size();
+    {
+        ArenaAllocator arena(sizes.front(), resource);
+        auto* first = arena.allocate(sizes.front(), 128);
+        REQUIRE(resource.owns(first, sizes.front(), 128));
+        const auto firstAddress = reinterpret_cast<std::uintptr_t>(first);
+        for (std::size_t i = 1; i < sizes.size(); ++i)
+        {
+            REQUIRE(resource.owns(arena.allocate(sizes[i], 64), sizes[i], 64));
+        }
+
+        SECTION("only ordinary slab descriptors have grown beyond inline capacity")
+        {
+            CHECK(resource.outstanding_allocations == sizes.size());
+        }
+        SECTION("both slab descriptor containers have grown beyond inline capacity")
+        {
+            for (std::size_t i = 0; i < 5; ++i)
+            {
+                REQUIRE(resource.owns(arena.allocate(257, 128), 257, 128));
+            }
+            expected += 5;
+        }
+
+        arena.reset();
+        CHECK(resource.allocate_calls == expected);
+        CHECK(resource.deallocate_calls == expected - 1);
+        REQUIRE(resource.outstanding_allocations == 1);
+        CHECK(resource.outstanding_bytes == sizes.front());
+        CHECK_FALSE(resource.invalid_deallocation);
+
+        auto* reused = arena.allocate(sizes.front(), 128);
+        REQUIRE(resource.owns(reused, sizes.front(), 128));
+        CHECK(reinterpret_cast<std::uintptr_t>(reused) == firstAddress);
+        CHECK(resource.allocate_calls == expected);
+
+        // reset 后的阈值为 16，17 字节走独立分配，9 字节补充 16 字节普通 Slab。
+        CHECK(resource.owns(arena.allocate(17, 128), 17, 128));
+        auto* second = static_cast<std::byte*>(arena.allocate(9, 8));
+        REQUIRE(resource.owns(second, 16, 8));
+        CHECK(arena.allocate(7, 1) == second + 9);
+        expected += 2;
+        CHECK(resource.allocate_calls == expected);
+
+        arena.release();
+        arena.reset();
+        check_released(resource, expected);
+    }
+    check_released(resource, expected);
+}
+
+TEST_CASE("ArenaAllocator release returns all slabs and restarts the lazy growth policy",
+          "[arena_allocator]")
+{
+    TrackingResource resource;
+    std::size_t expected = 0;
+    {
+        ArenaAllocator arena(8, resource);
+        SECTION("ordinary slabs only")
+        {
+            CHECK(resource.owns(arena.allocate(8, 64), 8, 64));
+            CHECK(resource.owns(arena.allocate(16, 128), 16, 128));
+            expected = 2;
+        }
+        SECTION("large slabs only")
+        {
+            CHECK(resource.owns(arena.allocate(9, 128), 9, 128));
+            expected = 1;
+        }
+        SECTION("both ordinary and large slabs")
+        {
+            CHECK(resource.owns(arena.allocate(8, 64), 8, 64));
+            CHECK(resource.owns(arena.allocate(16, 128), 16, 128));
+            CHECK(resource.owns(arena.allocate(33, 128), 33, 128));
+            expected = 3;
+        }
+
+        arena.release();
+        check_released(resource, expected);
+        arena.release();
+        check_released(resource, expected);
+        CHECK(resource.allocate_calls == expected);
+
+        CHECK(resource.owns(arena.allocate(9, 128), 9, 128));
+        CHECK(resource.owns(arena.allocate(8, 8), 8, 8));
+        CHECK(resource.owns(arena.allocate(9, 8), 16, 8));
+        expected += 3;
+        CHECK(resource.allocate_calls == expected);
+
+        arena.release();
+        check_released(resource, expected);
+    }
+    check_released(resource, expected);
 }
