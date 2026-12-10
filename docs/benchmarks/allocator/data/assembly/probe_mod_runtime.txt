@@ -1,0 +1,21 @@
+
+build/allocator-study/release/benchmarks/allocator/allocator_diagnostics:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+Disassembly of section .plt:
+
+Disassembly of section .text:
+
+000000000000ef30 <probe_mod_runtime>:
+    ef30:	48 89 f8             	mov    %rdi,%rax
+    ef33:	31 d2                	xor    %edx,%edx
+    ef35:	48 f7 f6             	div    %rsi
+    ef38:	48 29 d6             	sub    %rdx,%rsi
+    ef3b:	48 89 d0             	mov    %rdx,%rax
+    ef3e:	48 85 d2             	test   %rdx,%rdx
+    ef41:	48 0f 45 c6          	cmovne %rsi,%rax
+    ef45:	c3                   	ret
+
+Disassembly of section .fini:

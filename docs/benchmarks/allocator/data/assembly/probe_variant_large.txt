@@ -1,0 +1,128 @@
+
+build/allocator-study/release/benchmarks/allocator/allocator_diagnostics:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+Disassembly of section .plt:
+
+Disassembly of section .text:
+
+000000000000fdf0 <probe_variant_large>:
+    fdf0:	48 83 ec 58          	sub    $0x58,%rsp
+    fdf4:	64 48 8b 04 25 28 00 	mov    %fs:0x28,%rax
+    fdfb:	00 00
+    fdfd:	48 89 44 24 38       	mov    %rax,0x38(%rsp)
+    fe02:	31 c0                	xor    %eax,%eax
+    fe04:	48 89 74 24 28       	mov    %rsi,0x28(%rsp)
+    fe09:	48 89 54 24 30       	mov    %rdx,0x30(%rsp)
+    fe0e:	48 85 f6             	test   %rsi,%rsi
+    fe11:	0f 84 f1 81 ff ff    	je     8008 <probe_variant_large.cold>
+    fe17:	48 8d 42 ff          	lea    -0x1(%rdx),%rax
+    fe1b:	49 89 d0             	mov    %rdx,%r8
+    fe1e:	48 31 c2             	xor    %rax,%rdx
+    fe21:	48 39 d0             	cmp    %rdx,%rax
+    fe24:	0f 83 de 81 ff ff    	jae    8008 <probe_variant_large.cold>
+    fe2a:	49 89 f2             	mov    %rsi,%r10
+    fe2d:	48 85 f6             	test   %rsi,%rsi
+    fe30:	0f 88 78 01 00 00    	js     ffae <probe_variant_large+0x1be>
+    fe36:	49 89 f9             	mov    %rdi,%r9
+    fe39:	48 39 37             	cmp    %rsi,(%rdi)
+    fe3c:	0f 82 2e 01 00 00    	jb     ff70 <probe_variant_large+0x180>
+    fe42:	48 8b 8f 80 01 00 00 	mov    0x180(%rdi),%rcx
+    fe49:	48 8b b7 88 01 00 00 	mov    0x188(%rdi),%rsi
+    fe50:	48 39 f1             	cmp    %rsi,%rcx
+    fe53:	74 68                	je     febd <probe_variant_large+0xcd>
+    fe55:	48 89 c8             	mov    %rcx,%rax
+    fe58:	31 d2                	xor    %edx,%edx
+    fe5a:	48 29 ce             	sub    %rcx,%rsi
+    fe5d:	49 f7 f0             	div    %r8
+    fe60:	48 85 d2             	test   %rdx,%rdx
+    fe63:	74 43                	je     fea8 <probe_variant_large+0xb8>
+    fe65:	4c 89 c0             	mov    %r8,%rax
+    fe68:	48 29 d0             	sub    %rdx,%rax
+    fe6b:	48 39 c6             	cmp    %rax,%rsi
+    fe6e:	72 4d                	jb     febd <probe_variant_large+0xcd>
+    fe70:	48 01 d6             	add    %rdx,%rsi
+    fe73:	4c 29 c6             	sub    %r8,%rsi
+    fe76:	4c 39 d6             	cmp    %r10,%rsi
+    fe79:	72 42                	jb     febd <probe_variant_large+0xcd>
+    fe7b:	48 01 c1             	add    %rax,%rcx
+    fe7e:	49 01 ca             	add    %rcx,%r10
+    fe81:	4c 89 97 80 01 00 00 	mov    %r10,0x180(%rdi)
+    fe88:	48 8b 44 24 38       	mov    0x38(%rsp),%rax
+    fe8d:	64 48 2b 04 25 28 00 	sub    %fs:0x28,%rax
+    fe94:	00 00
+    fe96:	0f 85 03 01 00 00    	jne    ff9f <probe_variant_large+0x1af>
+    fe9c:	48 89 c8             	mov    %rcx,%rax
+    fe9f:	48 83 c4 58          	add    $0x58,%rsp
+    fea3:	c3                   	ret
+    fea4:	0f 1f 40 00          	nopl   0x0(%rax)
+    fea8:	4c 39 d6             	cmp    %r10,%rsi
+    feab:	72 10                	jb     febd <probe_variant_large+0xcd>
+    fead:	4a 8d 04 11          	lea    (%rcx,%r10,1),%rax
+    feb1:	48 89 87 80 01 00 00 	mov    %rax,0x180(%rdi)
+    feb8:	48 85 c9             	test   %rcx,%rcx
+    febb:	75 cb                	jne    fe88 <probe_variant_large+0x98>
+    febd:	49 8b 49 08          	mov    0x8(%r9),%rcx
+    fec1:	49 8d 79 10          	lea    0x10(%r9),%rdi
+    fec5:	4c 89 ce             	mov    %r9,%rsi
+    fec8:	48 8d 54 24 30       	lea    0x30(%rsp),%rdx
+    fecd:	4c 89 54 24 18       	mov    %r10,0x18(%rsp)
+    fed2:	4c 89 44 24 10       	mov    %r8,0x10(%rsp)
+    fed7:	4c 89 4c 24 08       	mov    %r9,0x8(%rsp)
+    fedc:	e8 4f 3e 00 00       	call   13d30 <mycppcontainer::detail::PoolChunk& mycppcontainer::SmallVector<mycppcontainer::detail::PoolChunk, 4ul>::emplace_back<unsigned long&, unsigned long&, std::pmr::memory_resource&>(unsigned long&, unsigned long&, std::pmr::memory_resource&)>
+    fee1:	4c 8b 4c 24 08       	mov    0x8(%rsp),%r9
+    fee6:	4c 8b 44 24 10       	mov    0x10(%rsp),%r8
+    feeb:	49 bb ff ff ff ff ff 	movabs $0x3fffffffffffffff,%r11
+    fef2:	ff ff 3f
+    fef5:	48 8b 48 10          	mov    0x10(%rax),%rcx
+    fef9:	48 8b 70 18          	mov    0x18(%rax),%rsi
+    fefd:	49 8b 39             	mov    (%r9),%rdi
+    ff00:	4c 8b 54 24 18       	mov    0x18(%rsp),%r10
+    ff05:	48 8d 14 31          	lea    (%rcx,%rsi,1),%rdx
+    ff09:	49 89 89 80 01 00 00 	mov    %rcx,0x180(%r9)
+    ff10:	49 39 fb             	cmp    %rdi,%r11
+    ff13:	48 8d 04 3f          	lea    (%rdi,%rdi,1),%rax
+    ff17:	49 89 91 88 01 00 00 	mov    %rdx,0x188(%r9)
+    ff1e:	48 bf ff ff ff ff ff 	movabs $0x7fffffffffffffff,%rdi
+    ff25:	ff ff 7f
+    ff28:	48 0f 42 c7          	cmovb  %rdi,%rax
+    ff2c:	48 39 d1             	cmp    %rdx,%rcx
+    ff2f:	49 89 01             	mov    %rax,(%r9)
+    ff32:	74 64                	je     ff98 <probe_variant_large+0x1a8>
+    ff34:	48 89 c8             	mov    %rcx,%rax
+    ff37:	31 d2                	xor    %edx,%edx
+    ff39:	49 f7 f0             	div    %r8
+    ff3c:	48 85 d2             	test   %rdx,%rdx
+    ff3f:	74 14                	je     ff55 <probe_variant_large+0x165>
+    ff41:	4c 89 c0             	mov    %r8,%rax
+    ff44:	48 29 d0             	sub    %rdx,%rax
+    ff47:	48 39 c6             	cmp    %rax,%rsi
+    ff4a:	72 4c                	jb     ff98 <probe_variant_large+0x1a8>
+    ff4c:	4c 29 c2             	sub    %r8,%rdx
+    ff4f:	48 01 d6             	add    %rdx,%rsi
+    ff52:	48 89 c2             	mov    %rax,%rdx
+    ff55:	4c 39 d6             	cmp    %r10,%rsi
+    ff58:	72 3e                	jb     ff98 <probe_variant_large+0x1a8>
+    ff5a:	48 01 d1             	add    %rdx,%rcx
+    ff5d:	49 01 ca             	add    %rcx,%r10
+    ff60:	4d 89 91 80 01 00 00 	mov    %r10,0x180(%r9)
+    ff67:	e9 1c ff ff ff       	jmp    fe88 <probe_variant_large+0x98>
+    ff6c:	0f 1f 40 00          	nopl   0x0(%rax)
+    ff70:	48 8b 4f 08          	mov    0x8(%rdi),%rcx
+    ff74:	48 8d 54 24 30       	lea    0x30(%rsp),%rdx
+    ff79:	48 8d 74 24 28       	lea    0x28(%rsp),%rsi
+    ff7e:	48 8d bf c8 00 00 00 	lea    0xc8(%rdi),%rdi
+    ff85:	e8 a6 3d 00 00       	call   13d30 <mycppcontainer::detail::PoolChunk& mycppcontainer::SmallVector<mycppcontainer::detail::PoolChunk, 4ul>::emplace_back<unsigned long&, unsigned long&, std::pmr::memory_resource&>(unsigned long&, unsigned long&, std::pmr::memory_resource&)>
+    ff8a:	48 8b 48 10          	mov    0x10(%rax),%rcx
+    ff8e:	e9 f5 fe ff ff       	jmp    fe88 <probe_variant_large+0x98>
+    ff93:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+    ff98:	31 c9                	xor    %ecx,%ecx
+    ff9a:	e9 e9 fe ff ff       	jmp    fe88 <probe_variant_large+0x98>
+    ff9f:	48 89 5c 24 48       	mov    %rbx,0x48(%rsp)
+    ffa4:	4c 89 74 24 50       	mov    %r14,0x50(%rsp)
+    ffa9:	e8 a2 75 ff ff       	call   7550 <__stack_chk_fail@plt>
+    ffae:	e9 a1 80 ff ff       	jmp    8054 <probe_variant_large.cold+0x4c>
+
+Disassembly of section .fini:

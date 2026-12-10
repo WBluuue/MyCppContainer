@@ -1,0 +1,24 @@
+Up to eight highest-CV cases at or above 8%, plus paired decision cases. Five independent repetitions at 0.08s.
+A/allocate/monotonic/large5/256/4096/64
+A/allocate/monotonic/mixed/4096/4096/64
+A/allocate/new/large1/256/4096/64
+C/density/intrusive/64
+C/density/vector/64
+C/meta_append/small/4
+C/meta_append/small/5
+C/meta_traverse/intrusive/64
+C/meta_traverse/small/4
+D/order/bump_first/large5/4096
+D/order/large_first/large5/4096
+F/immediate/grow/64/16/256/256/lifo
+F/immediate/new/64/16/256/256/lifo
+F/immediate/pmr_pool/64/16/256/256/lifo
+O/immediate/manual/trivial64/64/8/256
+O/immediate/object/trivial64/64/8/256
+P/first/grow_off/64/65536/1/1024/growable/iterations:256
+P/first_write/reserve_off/64/65536/65536/1024/growable
+P/first_write/reserve_on/64/65536/65536/1024/growable
+P/full/reserve_off/256/262144/26214/1024/growable
+P/full/reserve_off/256/262144/262144/1024/growable
+P/full/reserve_on/256/262144/26214/1024/growable
+P/full/reserve_on/256/262144/262144/1024/growable

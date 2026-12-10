@@ -1,0 +1,6 @@
+HEAD 5f4ddbb07d6c2cb223df1965cec04d8276e38b34
+allocator-baseline 7e57e86e19e1c033151b78bf51cd926a5f2a9ccf
+formal executable SHA-256 5e3cfc114cf8c998c79ca216ae1f4d6c3898113e90c4142e114c1f598b6106c4
+All 8 core files match their preflight SHA-256
+All 12 tests files match their preflight SHA-256
+git diff HEAD -- include tests is empty

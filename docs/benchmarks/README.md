@@ -1,5 +1,7 @@
 # Container benchmark baseline
 
+[Allocator benchmark publication](allocator/README.md)
+
 ## Executive summary
 
 This baseline compares four C++20 container implementations in one Release

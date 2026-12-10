@@ -1,0 +1,19 @@
+
+build/allocator-study/release/benchmarks/allocator/allocator_diagnostics:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+Disassembly of section .plt:
+
+Disassembly of section .text:
+
+000000000000ef10 <probe_manual_destroy>:
+    ef10:	48 85 f6             	test   %rsi,%rsi
+    ef13:	74 11                	je     ef26 <probe_manual_destroy+0x16>
+    ef15:	48 8b 87 00 01 00 00 	mov    0x100(%rdi),%rax
+    ef1c:	48 89 06             	mov    %rax,(%rsi)
+    ef1f:	48 89 b7 00 01 00 00 	mov    %rsi,0x100(%rdi)
+    ef26:	c3                   	ret
+
+Disassembly of section .fini:
