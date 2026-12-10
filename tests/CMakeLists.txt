@@ -3,6 +3,7 @@ add_executable(container_lab_tests
     test_vector.cpp
     test_unique_ptr.cpp
     test_small_vector.cpp
+    test_fixed_block_pool.cpp
 )
 
 target_link_libraries(container_lab_tests
