@@ -27,6 +27,7 @@ static_assert(!std::is_move_assignable_v<ArenaAllocator>);
 
 constexpr auto slabSizeLimit = static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max());
 static_assert(mycppcontainer::detail::grow_arena_slab_size(slabSizeLimit / 2) == slabSizeLimit - 1);
+// 第一次饱和及已经饱和时，下一次阈值仍不小于当前普通 Slab 的容量。
 static_assert(mycppcontainer::detail::grow_arena_slab_size(slabSizeLimit / 2 + 1) == slabSizeLimit);
 static_assert(mycppcontainer::detail::grow_arena_slab_size(slabSizeLimit) == slabSizeLimit);
 
@@ -187,7 +188,7 @@ TEST_CASE("ArenaAllocator rejects unrepresentable requests without allocating or
         auto* first = static_cast<std::byte*>(arena.allocate(1, 8));
         REQUIRE(first != nullptr);
         resource.fail_next_allocation();
-        // 将 7 字节 Padding 与 SIZE_MAX 直接相加会回绕。
+        // 超出上限的请求不会调用上游或推进当前游标。
         CHECK_THROWS_AS(arena.allocate(std::numeric_limits<std::size_t>::max(), 8), std::bad_alloc);
         CHECK(arena.allocate(7, 1) == first + 1);
         CHECK(resource.allocate_calls == 1);
@@ -276,23 +277,143 @@ TEST_CASE("ArenaAllocator doubles slab sizes and preserves storage across metada
     check_released(resource, sizes.size());
 }
 
-TEST_CASE("ArenaAllocator grows ordinary slabs for oversized requests without changing the base sequence",
+TEST_CASE("ArenaAllocator raises its large allocation threshold as ordinary slabs grow",
           "[arena_allocator]")
 {
     TrackingResource resource;
     {
         ArenaAllocator arena(8, resource);
-        auto* first = arena.allocate(19, 1);
-        CHECK(resource.owns(first, 19, 1));
+        auto* firstLarge = arena.allocate(9, 1);
+        CHECK(resource.owns(firstLarge, 9, 1));
+        auto* secondLarge = arena.allocate(13, 16);
+        CHECK(resource.owns(secondLarge, 13, 16));
+        CHECK(resource.allocate_calls == 2);
 
-        auto* second = arena.allocate(29, 8);
-        CHECK(resource.owns(second, 29, 8));
+        // 恰好等于初始阈值的请求占满首个普通 Slab。
+        auto* firstOrdinary = arena.allocate(8, 8);
+        CHECK(resource.owns(firstOrdinary, 8, 8));
 
-        auto* third = arena.allocate(1, 1);
-        CHECK(resource.owns(third, 32, 1));
-        CHECK(resource.allocate_calls == 3);
+        // 阈值升至 16 后，之前走独立路径的 9 字节请求使用普通 Slab。
+        auto* secondOrdinary = static_cast<std::byte*>(arena.allocate(9, 16));
+        REQUIRE(resource.owns(secondOrdinary, 16, 16));
+        CHECK(arena.allocate(7, 1) == secondOrdinary + 9);
+        CHECK(resource.allocate_calls == 4);
     }
-    check_released(resource, 3);
+    check_released(resource, 4);
+}
+
+TEST_CASE("ArenaAllocator preserves its active ordinary slab across consecutive large requests",
+          "[arena_allocator]")
+{
+    TrackingResource resource;
+    {
+        ArenaAllocator arena(16, resource);
+        auto* ordinary = static_cast<std::byte*>(arena.allocate(3, 8));
+        REQUIRE(resource.owns(ordinary, 16, 8));
+        ordinary[2] = std::byte{42};
+
+        auto* firstLarge = arena.allocate(33, 128);
+        auto* secondLarge = arena.allocate(33, 128);
+        CHECK(resource.owns(firstLarge, 33, 128));
+        CHECK(resource.owns(secondLarge, 33, 128));
+        CHECK(firstLarge != secondLarge);
+        CHECK(reinterpret_cast<std::uintptr_t>(firstLarge) % 128 == 0);
+        CHECK(reinterpret_cast<std::uintptr_t>(secondLarge) % 128 == 0);
+
+        CHECK(arena.allocate(13, 1) == ordinary + 3);
+        CHECK(ordinary[2] == std::byte{42});
+        CHECK(resource.allocate_calls == 3);
+
+        auto* secondOrdinary = arena.allocate(32, 1);
+        CHECK(resource.owns(secondOrdinary, 32, 1));
+        auto* thirdOrdinary = arena.allocate(33, 8);
+        CHECK(resource.owns(thirdOrdinary, 64, 8));
+        CHECK(resource.allocate_calls == 5);
+    }
+    check_released(resource, 5);
+}
+
+TEST_CASE("ArenaAllocator retains large slab addresses across metadata growth",
+          "[arena_allocator]")
+{
+    constexpr std::size_t largeSize = 33;
+    constexpr std::array<std::size_t, 9> alignments{1, 2, 8, 16, 32, 64, 128, 8, 1};
+    TrackingResource resource;
+    {
+        ArenaAllocator arena(8, resource);
+        auto* ordinary = static_cast<std::byte*>(arena.allocate(1, 8));
+        REQUIRE(resource.owns(ordinary, 8, 8));
+        ordinary[0] = std::byte{42};
+
+        std::array<std::byte*, alignments.size()> largeSlabs{};
+        for (std::size_t i = 0; i < largeSlabs.size(); ++i)
+        {
+            const auto alignment = alignments[i];
+            CAPTURE(i, alignment);
+            auto* storage = static_cast<std::byte*>(arena.allocate(largeSize, alignment));
+            REQUIRE(resource.owns(storage, largeSize, alignment));
+            CHECK(reinterpret_cast<std::uintptr_t>(storage) % alignment == 0);
+            storage[0] = storage[largeSize - 1] = static_cast<std::byte>(i + 1);
+            largeSlabs[i] = storage;
+        }
+
+        // 第 5 和第 9 个 Large Slab 扩容时，搬迁的是资源描述符。
+        for (std::size_t i = 0; i < largeSlabs.size(); ++i)
+        {
+            CAPTURE(i);
+            REQUIRE(resource.owns(largeSlabs[i], largeSize, alignments[i]));
+            CHECK(largeSlabs[i][0] == static_cast<std::byte>(i + 1));
+            CHECK(largeSlabs[i][largeSize - 1] == static_cast<std::byte>(i + 1));
+        }
+        CHECK(arena.allocate(7, 1) == ordinary + 1);
+        CHECK(ordinary[0] == std::byte{42});
+        CHECK(resource.allocate_calls == largeSlabs.size() + 1);
+        CHECK(resource.deallocate_calls == 0);
+    }
+    check_released(resource, alignments.size() + 1);
+}
+
+TEST_CASE("ArenaAllocator can retry a large allocation that failed during metadata growth",
+          "[arena_allocator][exception]")
+{
+    constexpr std::size_t largeSize = 17;
+    TrackingResource resource;
+    {
+        ArenaAllocator arena(8, resource);
+        auto* ordinary = static_cast<std::byte*>(arena.allocate(1, 8));
+        REQUIRE(resource.owns(ordinary, 8, 8));
+        ordinary[0] = std::byte{42};
+
+        std::array<std::byte*, 4> largeSlabs{};
+        for (std::size_t i = 0; i < largeSlabs.size(); ++i)
+        {
+            auto* storage = static_cast<std::byte*>(arena.allocate(largeSize, 16));
+            REQUIRE(resource.owns(storage, largeSize, 16));
+            storage[0] = static_cast<std::byte>(i + 1);
+            largeSlabs[i] = storage;
+        }
+
+        resource.fail_next_allocation();
+        CHECK_THROWS_AS(arena.allocate(largeSize, 128), std::bad_alloc);
+        CHECK(resource.allocate_calls == 6);
+        CHECK(resource.outstanding_allocations == 5);
+        CHECK(resource.deallocate_calls == 0);
+
+        auto* fifth = arena.allocate(largeSize, 128);
+        CHECK(resource.owns(fifth, largeSize, 128));
+        for (std::size_t i = 0; i < largeSlabs.size(); ++i)
+        {
+            CAPTURE(i);
+            REQUIRE(resource.owns(largeSlabs[i], largeSize, 16));
+            CHECK(largeSlabs[i][0] == static_cast<std::byte>(i + 1));
+        }
+        CHECK(arena.allocate(7, 1) == ordinary + 1);
+        CHECK(ordinary[0] == std::byte{42});
+        auto* next = arena.allocate(16, 1);
+        CHECK(resource.owns(next, 16, 1));
+        CHECK(resource.allocate_calls == 8);
+    }
+    check_released(resource, 7);
 }
 
 TEST_CASE("ArenaAllocator grows for padding and leaves the unused tail of older slabs alone",
@@ -355,17 +476,28 @@ TEST_CASE("ArenaAllocator can retry failed upstream growth while expanding slab 
     check_released(resource, 5);
 }
 
-TEST_CASE("ArenaAllocator passes the largest representable slab request to upstream",
+TEST_CASE("ArenaAllocator enforces the slab limit on both allocation paths",
           "[arena_allocator][exception]")
 {
     RejectingResource resource;
-    ArenaAllocator arena(8, resource);
     if constexpr (slabSizeLimit < std::numeric_limits<std::size_t>::max())
     {
+        ArenaAllocator arena(8, resource);
         CHECK_THROWS_AS(arena.allocate(slabSizeLimit + 1, 64), std::bad_alloc);
         CHECK(resource.allocate_calls == 0);
     }
-    CHECK_THROWS_AS(arena.allocate(slabSizeLimit, 64), std::bad_alloc);
+
+    SECTION("the largest representable large request reaches upstream unchanged")
+    {
+        ArenaAllocator arena(8, resource);
+        CHECK_THROWS_AS(arena.allocate(slabSizeLimit, 64), std::bad_alloc);
+    }
+    SECTION("an ordinary request can be routed to a slab at the saturation limit")
+    {
+        ArenaAllocator arena(slabSizeLimit, resource);
+        CHECK_THROWS_AS(arena.allocate(1, 64), std::bad_alloc);
+    }
+
     CHECK(resource.allocate_calls == 1);
     CHECK(resource.requested_bytes == slabSizeLimit);
     CHECK(resource.requested_alignment == 64);

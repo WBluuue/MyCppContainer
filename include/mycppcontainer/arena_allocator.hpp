@@ -3,7 +3,6 @@
 #include<mycppcontainer/detail/pool_chunk.hpp>
 #include<mycppcontainer/small_vector.hpp>
 
-#include<algorithm>
 #include<bit>
 #include<cstddef>
 #include<limits>
@@ -37,6 +36,7 @@ private:
     // The caller keeps the upstream alive until the arena is destroyed.
     std::pmr::memory_resource* const upstream_;
     SmallVector<detail::PoolChunk,4> slabs_;
+    SmallVector<detail::PoolChunk,4> large_slabs_;
     std::byte* cursor_{nullptr};
     std::byte* end_{nullptr};
 
@@ -91,17 +91,22 @@ public:
         {
             throw std::invalid_argument("ArenaAllocator: alignment must be a power of two");
         }
-        if(auto* storage=try_allocate(bytes,alignment))
-        {
-            return storage;
-        }
         if(bytes>detail::arena_slab_size_limit)
         {
             throw std::bad_alloc{};
         }
 
-        const auto slabSize=std::max(next_slab_size_,bytes);
-        auto& slab=slabs_.emplace_back(slabSize,alignment,*upstream_);
+        if(bytes>next_slab_size_)
+        {
+            auto& slab=large_slabs_.emplace_back(bytes,alignment,*upstream_);
+            return slab.data();
+        }
+        if(auto* storage=try_allocate(bytes,alignment))
+        {
+            return storage;
+        }
+
+        auto& slab=slabs_.emplace_back(next_slab_size_,alignment,*upstream_);
         cursor_=slab.data();
         end_=cursor_+slab.bytes();
 
