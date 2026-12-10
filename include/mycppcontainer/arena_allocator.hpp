@@ -3,20 +3,37 @@
 #include<mycppcontainer/detail/pool_chunk.hpp>
 #include<mycppcontainer/small_vector.hpp>
 
+#include<algorithm>
 #include<bit>
-#include<cstdint>
+#include<cstddef>
+#include<limits>
 #include<memory_resource>
 #include<new>
 #include<stdexcept>
-#include<utility>
 
 namespace mycppcontainer
 {
+
+namespace detail
+{
+
+inline constexpr std::size_t arena_slab_size_limit=
+    (std::numeric_limits<std::ptrdiff_t>::digits < std::numeric_limits<std::size_t>::digits)
+        ? static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max())
+        : std::numeric_limits<std::size_t>::max();
+
+constexpr std::size_t grow_arena_slab_size(std::size_t slabSize) noexcept
+{
+    return slabSize>arena_slab_size_limit/2?arena_slab_size_limit:slabSize*2;
+}
+
+}
 
 class ArenaAllocator
 {
 private:
     const std::size_t initial_slab_size_;
+    std::size_t next_slab_size_;
     // The caller keeps the upstream alive until the arena is destroyed.
     std::pmr::memory_resource* const upstream_;
     SmallVector<detail::PoolChunk,4> slabs_;
@@ -47,13 +64,13 @@ private:
 public:
     explicit ArenaAllocator(std::size_t initialSlabSize=4096,
                             std::pmr::memory_resource& upstream=*std::pmr::new_delete_resource())
-        :initial_slab_size_(initialSlabSize),upstream_(&upstream)
+        :initial_slab_size_(initialSlabSize),next_slab_size_(initial_slab_size_),upstream_(&upstream)
     {
         if(initialSlabSize==0)
         {
             throw std::invalid_argument("ArenaAllocator: slab size must be positive");
         }
-        if(!std::in_range<std::ptrdiff_t>(initialSlabSize))
+        if(initialSlabSize>detail::arena_slab_size_limit)
         {
             throw std::length_error("ArenaAllocator: slab size exceeds ptrdiff_t");
         }
@@ -78,14 +95,17 @@ public:
         {
             return storage;
         }
-        if(!slabs_.empty() || bytes>initial_slab_size_)
+        if(bytes>detail::arena_slab_size_limit)
         {
             throw std::bad_alloc{};
         }
 
-        auto& slab=slabs_.emplace_back(initial_slab_size_,alignment,*upstream_);
+        const auto slabSize=std::max(next_slab_size_,bytes);
+        auto& slab=slabs_.emplace_back(slabSize,alignment,*upstream_);
         cursor_=slab.data();
         end_=cursor_+slab.bytes();
+
+        next_slab_size_=detail::grow_arena_slab_size(next_slab_size_);
 
         return try_allocate(bytes,alignment);
     }
