@@ -7,6 +7,7 @@ add_executable(container_lab_tests
     test_fixed_block_pool_recycling.cpp
     test_fixed_block_pool_capacity.cpp
     test_pool_chunk.cpp
+    test_object_pool.cpp
 )
 
 target_link_libraries(container_lab_tests

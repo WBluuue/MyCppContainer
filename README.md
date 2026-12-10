@@ -46,6 +46,45 @@ inline slots, plus heap growth, `reserve`, append, element access, pointer
 iterators, and copy/move operations. See the header for type constraints and
 storage-mode and exception-safety details.
 
+### ObjectPool V0
+
+Include `<mycppcontainer/object_pool.hpp>` to use
+`mycppcontainer::ObjectPool<T>`. The pool takes a Block count per Chunk, a
+borrowed PMR upstream that defaults to `std::pmr::new_delete_resource()`, and a
+`mycppcontainer::CapacityPolicy` that defaults to `Fixed`. Keep the upstream
+alive for the pool's lifetime. `T` must be a complete, non-array object type
+without const or volatile qualification and with a nonthrowing destructor.
+The pool is single-threaded, noncopyable and nonmovable.
+
+- `create(args...)` forwards arguments to `T` and returns a live `T*`. If
+  construction throws, the pool returns the Block to its free list and
+  propagates the exception. Chunk capacity acquired during the call may remain.
+- `destroy(ptr) noexcept` requires a live object from `create` on the same
+  pool. It ends the object's lifetime and makes its Block available for reuse.
+- `reserve_objects(n)` requests total object storage capacity, rounded up to
+  whole Chunks. It constructs zero objects and makes no page-prefault guarantee.
+- `release() noexcept` returns held Chunks and leaves the pool reusable.
+  Pair every successful `create` with `destroy`, and finish all such calls
+  before releasing or destroying the pool.
+
+`Fixed` acquires a first Chunk on demand and accepts explicit reservations.
+Once that capacity is exhausted, a request without a returned Block throws
+`std::bad_alloc`. `Growable` can acquire another Chunk on demand.
+
+```cpp
+#include <mycppcontainer/object_pool.hpp>
+#include <string>
+
+int main()
+{
+    mycppcontainer::ObjectPool<std::string> pool(8);
+    pool.reserve_objects(8);
+    auto* message = pool.create("hello");
+    pool.destroy(message);
+    pool.release();
+}
+```
+
 ## Design highlights
 
 Vector separates raw storage from element lifetime through `allocator_traits`.
@@ -326,7 +365,8 @@ See the [benchmark runner](benchmarks/scripts/run_baseline.py) and
 ## Roadmap
 
 - **Complete** — Vector, UniquePtr, SmallVector, and the baseline benchmark suite.
-- **Next** — Pool Allocator, the final major component planned for the lab.
+- **In progress** — Pool Allocator. FixedBlockPool and ObjectPool V0 are available
+  for review.
 - **Deferred** — Trivial-type bulk relocation, copy-assignment capacity reuse,
   non-trivial append profiling, metadata compression, growth-policy experiments,
   more precise hardware counters, and investigation of the two Release warnings.
