@@ -4,6 +4,7 @@ add_executable(container_lab_tests
     test_unique_ptr.cpp
     test_small_vector.cpp
     test_fixed_block_pool.cpp
+    test_fixed_block_pool_recycling.cpp
     test_pool_chunk.cpp
 )
 

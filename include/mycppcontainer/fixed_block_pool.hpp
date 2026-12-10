@@ -7,6 +7,7 @@
 #include<bit>
 #include<cstddef>
 #include<limits>
+#include<memory>
 #include<memory_resource>
 #include<new>
 #include<stdexcept>
@@ -32,6 +33,7 @@ private:
     SmallVector<detail::PoolChunk,4> chunks_;
     std::byte* cursor_{nullptr};
     std::byte* end_{nullptr};
+    FreeNode* free_head_{nullptr};
 
     void* allocate_slow()
     {
@@ -97,6 +99,15 @@ public:
 
     void* allocate()
     {
+        if(free_head_!=nullptr)
+        {
+            auto* node=free_head_;
+            free_head_=node->next;
+            void* block=node;
+            std::destroy_at(node);
+            return block;
+        }
+
         if(cursor_!=end_)
         {
             auto* block=cursor_;
@@ -105,6 +116,16 @@ public:
         }
 
         return allocate_slow();
+    }
+
+    // Rely on the caller to pass an outstanding block start from this pool
+    // and to finish any required user object destruction before returning it.
+    void deallocate(void* p) noexcept
+    {
+        if(p!=nullptr)
+        {
+            free_head_=std::construct_at(static_cast<FreeNode*>(p),FreeNode{free_head_});
+        }
     }
 
     std::size_t block_size() const noexcept { return block_size_; }
