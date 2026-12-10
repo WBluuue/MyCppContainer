@@ -1,0 +1,59 @@
+
+build/allocator-study/release/benchmarks/allocator/allocator_diagnostics:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+Disassembly of section .plt:
+
+Disassembly of section .text:
+
+000000000000ec40 <probe_fixed_alloc>:
+    ec40:	48 8b 87 00 01 00 00 	mov    0x100(%rdi),%rax
+    ec47:	48 85 c0             	test   %rax,%rax
+    ec4a:	74 14                	je     ec60 <probe_fixed_alloc+0x20>
+    ec4c:	48 8b 10             	mov    (%rax),%rdx
+    ec4f:	48 89 97 00 01 00 00 	mov    %rdx,0x100(%rdi)
+    ec56:	c3                   	ret
+    ec57:	66 0f 1f 84 00 00 00 	nopw   0x0(%rax,%rax,1)
+    ec5e:	00 00
+    ec60:	48 8b 87 f0 00 00 00 	mov    0xf0(%rdi),%rax
+    ec67:	48 3b 87 f8 00 00 00 	cmp    0xf8(%rdi),%rax
+    ec6e:	74 10                	je     ec80 <probe_fixed_alloc+0x40>
+    ec70:	48 8b 57 10          	mov    0x10(%rdi),%rdx
+    ec74:	48 01 c2             	add    %rax,%rdx
+    ec77:	48 89 97 f0 00 00 00 	mov    %rdx,0xf0(%rdi)
+    ec7e:	c3                   	ret
+    ec7f:	90                   	nop
+    ec80:	48 83 ec 18          	sub    $0x18,%rsp
+    ec84:	48 8b 97 e8 00 00 00 	mov    0xe8(%rdi),%rdx
+    ec8b:	48 3b 97 d8 00 00 00 	cmp    0xd8(%rdi),%rdx
+    ec92:	74 4c                	je     ece0 <probe_fixed_alloc+0xa0>
+    ec94:	48 8b 87 d0 00 00 00 	mov    0xd0(%rdi),%rax
+    ec9b:	48 8d 0c 92          	lea    (%rdx,%rdx,4),%rcx
+    ec9f:	f3 0f 7e 47 10       	movq   0x10(%rdi),%xmm0
+    eca4:	48 83 c2 01          	add    $0x1,%rdx
+    eca8:	48 8d 0c c8          	lea    (%rax,%rcx,8),%rcx
+    ecac:	48 8b 41 10          	mov    0x10(%rcx),%rax
+    ecb0:	f3 0f 7e 49 18       	movq   0x18(%rcx),%xmm1
+    ecb5:	48 89 97 e8 00 00 00 	mov    %rdx,0xe8(%rdi)
+    ecbc:	66 0f 6c c1          	punpcklqdq %xmm1,%xmm0
+    ecc0:	66 48 0f 6e c8       	movq   %rax,%xmm1
+    ecc5:	66 0f 6c c9          	punpcklqdq %xmm1,%xmm1
+    ecc9:	66 0f d4 c1          	paddq  %xmm1,%xmm0
+    eccd:	0f 11 87 f0 00 00 00 	movups %xmm0,0xf0(%rdi)
+    ecd4:	48 83 c4 18          	add    $0x18,%rsp
+    ecd8:	c3                   	ret
+    ecd9:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+    ece0:	48 85 d2             	test   %rdx,%rdx
+    ece3:	74 0b                	je     ecf0 <probe_fixed_alloc+0xb0>
+    ece5:	8b 57 28             	mov    0x28(%rdi),%edx
+    ece8:	85 d2                	test   %edx,%edx
+    ecea:	0f 84 c1 8e ff ff    	je     7bb1 <probe_fixed_alloc.cold>
+    ecf0:	48 89 7c 24 08       	mov    %rdi,0x8(%rsp)
+    ecf5:	e8 56 45 00 00       	call   13250 <mycppcontainer::FixedBlockPool::append_chunk()>
+    ecfa:	48 8b 7c 24 08       	mov    0x8(%rsp),%rdi
+    ecff:	48 8b 97 e8 00 00 00 	mov    0xe8(%rdi),%rdx
+    ed06:	eb 8c                	jmp    ec94 <probe_fixed_alloc+0x54>
+
+Disassembly of section .fini:

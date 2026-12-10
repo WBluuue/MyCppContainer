@@ -26,8 +26,11 @@ option(
 )
 
 option(MYCPPCONTAINER_ENABLE_BENCHMARKS "Build the container benchmark suite" OFF)
+option(MYCPPCONTAINER_ENABLE_ALLOCATOR_BENCHMARKS "Build the allocator benchmark suite" OFF)
 if(MYCPPCONTAINER_ENABLE_BENCHMARKS)
     # Some installed LLVM packages probe C dependencies in LLVMConfig.cmake.
     enable_language(C)
+endif()
+if(MYCPPCONTAINER_ENABLE_BENCHMARKS OR MYCPPCONTAINER_ENABLE_ALLOCATOR_BENCHMARKS)
     add_subdirectory(benchmarks)
 endif()

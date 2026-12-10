@@ -2,15 +2,16 @@
 
 ## Overview
 
-MyCppContainer is an educational C++20 container library. It explores object
-lifetime, resource ownership, generic programming, exception safety, small
-buffer optimization, and reproducible performance evaluation. The library is
-header-only and uses the `mycppcontainer` namespace.
+MyCppContainer is a completed educational C++20 systems programming project.
+Its six header-only components cover generic containers, RAII ownership,
+exception safety, object lifetime, memory alignment, memory pools, and arena
+allocation. They use the `mycppcontainer` namespace.
 
-The Vector v0.1 and UniquePtr educational cores are complete. They implement
-focused subsets of `std::vector` and `std::unique_ptr` behavior.
-`SmallVector` adds inline storage. The optional benchmark suite compares the
-containers under documented workloads and build conditions.
+Two optional benchmark suites explore cache locality, allocation strategies,
+hardware profiling, operation-level tail latency, and the effect of page faults
+and Pre-touch. They publish measured workloads, raw evidence, and reproduction
+commands. [Container study](docs/benchmarks/README.md) ·
+[Allocator study](docs/benchmarks/allocator/README.md)
 
 ## Components
 
@@ -76,10 +77,15 @@ Chunks on demand. `capacity_blocks()` and `chunk_count()` report held storage.
 ```cpp
 #include <mycppcontainer/fixed_block_pool.hpp>
 #include <memory>
+#include <memory_resource>
 
 int main()
 {
-    mycppcontainer::FixedBlockPool pool(sizeof(int), alignof(int), 16);
+    mycppcontainer::FixedBlockPool pool(
+        sizeof(int), alignof(int), 16, *std::pmr::new_delete_resource(),
+        mycppcontainer::CapacityPolicy::Growable
+    );
+    pool.reserve_blocks(32);
     void* block = pool.allocate();
     auto* value = std::construct_at(static_cast<int*>(block), 42);
     std::destroy_at(value);
@@ -173,12 +179,14 @@ int main()
 
 ### Allocator limits
 
-The three allocators are single-threaded, non-reentrant, noncopyable and
-nonmovable. Their upstream resources determine supported alignments and when
-returned storage is reclaimed. Arena allocations are reclaimed in bulk, and
-its alignment arithmetic assumes the pointer representation of the validated
-Linux x86-64 target. Using storage after a Block has been returned is outside
-the contract, even when the pool still owns its backing Chunk.
+Use the three allocators from one thread with non-reentrant upstream
+resources. They are noncopyable and nonmovable. Their upstream resources
+determine supported alignments and when returned storage is reclaimed. Arena
+allocations are reclaimed in bulk. Its alignment arithmetic assumes the
+pointer representation of the validated Linux x86-64 target. Access to a
+returned Block violates the contract even while its backing Chunk is live.
+The allocators provide focused storage policies. Standard STL allocator and
+`std::pmr::memory_resource` adapters are outside their scope.
 
 ## Design highlights
 
@@ -235,21 +243,20 @@ construction cleans up the completed destination prefix.
 ├── README.md
 ├── .gitignore
 ├── include/mycppcontainer/
+│   ├── arena_allocator.hpp
 │   ├── config.hpp
+│   ├── detail/pool_chunk.hpp
+│   ├── fixed_block_pool.hpp
+│   ├── object_pool.hpp
 │   ├── small_vector.hpp
 │   ├── unique_ptr.hpp
 │   └── vector.hpp
-├── benchmarks/            # Optional benchmark target and tooling
-├── docs/benchmarks/       # Report, figures, and published baseline data
+├── benchmarks/            # Container and allocator benchmarks and tooling
+├── docs/benchmarks/       # Both studies, figures, and published evidence
 ├── examples/
 │   ├── CMakeLists.txt
 │   └── main.cpp
-└── tests/
-    ├── CMakeLists.txt
-    ├── test_small_vector.cpp
-    ├── test_smoke.cpp
-    ├── test_unique_ptr.cpp
-    └── test_vector.cpp
+└── tests/                 # Catch2 container, allocator, and smoke cases
 ```
 
 `mycppcontainer` is a CMake INTERFACE target.
@@ -333,6 +340,8 @@ passed 288/288 CTest cases. The suite includes 38 FixedBlockPool, 9 ObjectPool,
 22 ArenaAllocator, 13 PoolChunk and 206 container and smoke cases. The sanitizer
 run included leak detection. The Release build reproduced two existing
 `SmallVector<NoDefault>` `-Warray-bounds` warnings.
+The publication recheck again passed 288/288 in each configuration.
+[Publication validation](docs/benchmarks/allocator/validation.md)
 
 ### Container performance baseline
 
@@ -398,6 +407,8 @@ UniquePtr contracts and limits:
 
 ## Performance evaluation
 
+### Container benchmark
+
 The optional suite compares `std::vector`, `mycppcontainer::Vector`,
 `mycppcontainer::SmallVector`, and LLVM `SmallVector`. It covers object layout,
 append and growth, copy and move, access, object operation counts, and container
@@ -410,9 +421,8 @@ specific to the measured workloads and environment.
 
 ![End-to-end int append and the N=8 boundary](docs/benchmarks/figures/a-small-append.svg)
 
-![Isolated inline-to-heap growth at multiple capacities](docs/benchmarks/figures/c-inline-overflow.svg)
-
-![Repeated copy assignment by element type](docs/benchmarks/figures/d-copy-assignment.svg)
+[Isolated inline-to-heap growth](docs/benchmarks/figures/c-inline-overflow.svg) ·
+[Repeated copy assignment](docs/benchmarks/figures/d-copy-assignment.svg)
 
 | Workload | Measured CPU medians |
 | --- | --- |
@@ -426,7 +436,7 @@ specific to the measured workloads and environment.
 [Figures](docs/benchmarks/figures/) ·
 [Raw and summarized data](docs/benchmarks/baseline/README.md)
 
-### Run benchmarks
+### Run the container benchmark
 
 Benchmark builds require an LLVM development installation with its CMake config
 and support library, a C compiler for LLVM's dependency checks, and Google
@@ -468,19 +478,44 @@ comparisons, inferred heap-growth events, and process-wide `perf` counters.
 See the [benchmark runner](benchmarks/scripts/run_baseline.py) and
 [plotting instructions](docs/benchmarks/README.md#reproduction).
 
+### Allocator benchmark
+
+The allocator study ran **352 cases** with five independent process
+measurements each, followed by 23 five-run rechecks. All 1,875 run records and
+292,000 operation-level latency samples are available. Measurements use one
+i9-14900HX P-core under Linux with GCC 16.2.1, Release C++20, and Google
+Benchmark 1.9.4.
+
+| Workload | Measured medians |
+| --- | --- |
+| 64 B Blocks, 4,096 per LIFO batch | Growable **2.63 ns/pair**, `new/delete` **17.38**, PMR Pool **14.13** |
+| 64 B ObjectPool immediate reuse, recheck | ObjectPool **1.197 ns/pair**, manual FixedBlockPool **1.203** |
+| Mixed size and alignment, allocation only | ArenaAllocator **3.95 ns/allocation**, monotonic resource **1.86** |
+| 4 MiB reserved pool with Pre-touch | First allocation and write fell from **8.60 to 2.62 ns/Block** in the recheck. Full lifetime rose from **0.652 to 0.770 ms** in the formal runs. |
+
+![Pre-touch and full batch lifetime by preparation strategy](docs/benchmarks/allocator/figures/pretouch-lifetime.svg)
+
+Fixed-size reuse benefits from a narrower storage contract and favorable
+return order. Arena rankings depend on request composition. The Pre-touch
+diagnostics locate page faults in the preparation, refill, or first-write
+phase and show the cost of touching unused pages. The report distinguishes
+normalized batch measurements from single-operation latency.
+[Full allocator report](docs/benchmarks/allocator/report.md) ·
+[Reproduction](docs/benchmarks/allocator/reproduce.md) ·
+[Data and raw evidence](docs/benchmarks/allocator/data/README.md)
+
 ## Roadmap
 
-- **Complete** — Vector, UniquePtr, SmallVector and their benchmark suite.
-  FixedBlockPool, ObjectPool and ArenaAllocator are at `allocator-baseline`.
-- **Next** — Run the Allocator Benchmark and finish its report and project
-  documentation. This concludes MyCppContainer.
-- **MyCppAllocator** — Migrate FixedBlockPool, ObjectPool and ArenaAllocator to
-  the standalone project. Continue with SegregatedPoolAllocator, PMR and STL
-  adapters, and advanced allocator optimization there.
-- **Deferred container work** — Trivial-type bulk relocation, copy-assignment
-  capacity reuse, non-trivial append profiling, metadata compression,
-  growth-policy experiments, more precise hardware counters, and investigation
-  of the two Release warnings.
+- **MyCppContainer is complete at its current scope.** Vector, UniquePtr,
+  SmallVector, FixedBlockPool, ObjectPool, ArenaAllocator, and both benchmark
+  studies are complete. SharedPtr and further general-purpose STL container
+  work remain outside this project.
+- **MyCppAllocator is planned as a separate project.** Migrate FixedBlockPool,
+  ObjectPool, and ArenaAllocator. Evaluate the SmallVector dependency,
+  bit-mask alignment, and optional Pre-touch. Study size classes,
+  SegregatedPoolAllocator, and PMR/STL adapters before exploring thread-local
+  caches, multithreaded allocation, cache locality, and NUMA. Use mature
+  allocators such as tcmalloc and mimalloc for study and comparison.
 
 ## References
 

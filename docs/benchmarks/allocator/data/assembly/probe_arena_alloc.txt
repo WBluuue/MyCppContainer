@@ -1,0 +1,14 @@
+
+build/allocator-study/release/benchmarks/allocator/allocator_diagnostics:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+Disassembly of section .plt:
+
+Disassembly of section .text:
+
+000000000000fc20 <probe_arena_alloc>:
+    fc20:	e9 3b 43 00 00       	jmp    13f60 <mycppcontainer::ArenaAllocator::allocate(unsigned long, unsigned long)>
+
+Disassembly of section .fini:

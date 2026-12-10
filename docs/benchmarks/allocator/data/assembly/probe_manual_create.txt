@@ -1,0 +1,64 @@
+
+build/allocator-study/release/benchmarks/allocator/allocator_diagnostics:     file format elf64-x86-64
+
+
+Disassembly of section .init:
+
+Disassembly of section .plt:
+
+Disassembly of section .text:
+
+000000000000ee30 <probe_manual_create>:
+    ee30:	48 83 ec 18          	sub    $0x18,%rsp
+    ee34:	48 8b 87 00 01 00 00 	mov    0x100(%rdi),%rax
+    ee3b:	48 85 c0             	test   %rax,%rax
+    ee3e:	74 28                	je     ee68 <probe_manual_create+0x38>
+    ee40:	48 8b 10             	mov    (%rax),%rdx
+    ee43:	48 89 97 00 01 00 00 	mov    %rdx,0x100(%rdi)
+    ee4a:	66 0f ef c0          	pxor   %xmm0,%xmm0
+    ee4e:	0f 11 00             	movups %xmm0,(%rax)
+    ee51:	0f 11 40 10          	movups %xmm0,0x10(%rax)
+    ee55:	0f 11 40 20          	movups %xmm0,0x20(%rax)
+    ee59:	0f 11 40 30          	movups %xmm0,0x30(%rax)
+    ee5d:	48 83 c4 18          	add    $0x18,%rsp
+    ee61:	c3                   	ret
+    ee62:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+    ee68:	48 8b 87 f0 00 00 00 	mov    0xf0(%rdi),%rax
+    ee6f:	48 3b 87 f8 00 00 00 	cmp    0xf8(%rdi),%rax
+    ee76:	74 18                	je     ee90 <probe_manual_create+0x60>
+    ee78:	48 8b 57 10          	mov    0x10(%rdi),%rdx
+    ee7c:	48 01 c2             	add    %rax,%rdx
+    ee7f:	48 89 97 f0 00 00 00 	mov    %rdx,0xf0(%rdi)
+    ee86:	eb c2                	jmp    ee4a <probe_manual_create+0x1a>
+    ee88:	0f 1f 84 00 00 00 00 	nopl   0x0(%rax,%rax,1)
+    ee8f:	00
+    ee90:	48 8b 97 e8 00 00 00 	mov    0xe8(%rdi),%rdx
+    ee97:	48 3b 97 d8 00 00 00 	cmp    0xd8(%rdi),%rdx
+    ee9e:	74 48                	je     eee8 <probe_manual_create+0xb8>
+    eea0:	48 8b 87 d0 00 00 00 	mov    0xd0(%rdi),%rax
+    eea7:	48 8d 0c 92          	lea    (%rdx,%rdx,4),%rcx
+    eeab:	f3 0f 7e 47 10       	movq   0x10(%rdi),%xmm0
+    eeb0:	48 83 c2 01          	add    $0x1,%rdx
+    eeb4:	48 8d 0c c8          	lea    (%rax,%rcx,8),%rcx
+    eeb8:	f3 0f 7e 49 18       	movq   0x18(%rcx),%xmm1
+    eebd:	48 8b 41 10          	mov    0x10(%rcx),%rax
+    eec1:	48 89 97 e8 00 00 00 	mov    %rdx,0xe8(%rdi)
+    eec8:	66 0f 6c c1          	punpcklqdq %xmm1,%xmm0
+    eecc:	66 48 0f 6e c8       	movq   %rax,%xmm1
+    eed1:	66 0f 6c c9          	punpcklqdq %xmm1,%xmm1
+    eed5:	66 0f d4 c1          	paddq  %xmm1,%xmm0
+    eed9:	0f 11 87 f0 00 00 00 	movups %xmm0,0xf0(%rdi)
+    eee0:	e9 65 ff ff ff       	jmp    ee4a <probe_manual_create+0x1a>
+    eee5:	0f 1f 00             	nopl   (%rax)
+    eee8:	48 85 d2             	test   %rdx,%rdx
+    eeeb:	74 0b                	je     eef8 <probe_manual_create+0xc8>
+    eeed:	8b 57 28             	mov    0x28(%rdi),%edx
+    eef0:	85 d2                	test   %edx,%edx
+    eef2:	0f 84 c3 8c ff ff    	je     7bbb <probe_manual_create.cold>
+    eef8:	48 89 7c 24 08       	mov    %rdi,0x8(%rsp)
+    eefd:	e8 4e 43 00 00       	call   13250 <mycppcontainer::FixedBlockPool::append_chunk()>
+    ef02:	48 8b 7c 24 08       	mov    0x8(%rsp),%rdi
+    ef07:	48 8b 97 e8 00 00 00 	mov    0xe8(%rdi),%rdx
+    ef0e:	eb 90                	jmp    eea0 <probe_manual_create+0x70>
+
+Disassembly of section .fini:
