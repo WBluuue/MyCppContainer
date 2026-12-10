@@ -1,9 +1,14 @@
 #pragma once
 
+#include<mycppcontainer/detail/pool_chunk.hpp>
+#include<mycppcontainer/small_vector.hpp>
+
 #include<algorithm>
 #include<bit>
 #include<cstddef>
 #include<limits>
+#include<memory_resource>
+#include<new>
 #include<stdexcept>
 
 namespace mycppcontainer
@@ -22,9 +27,38 @@ private:
     std::size_t stride_;
     std::size_t blocks_per_chunk_;
 
+    // The caller keeps the upstream alive until the pool is destroyed.
+    std::pmr::memory_resource* const upstream_;
+    SmallVector<detail::PoolChunk,4> chunks_;
+    std::byte* cursor_{nullptr};
+    std::byte* end_{nullptr};
+
+    void* allocate_slow()
+    {
+        if(!chunks_.empty())
+        {
+            throw std::bad_alloc{};
+        }
+
+        const std::size_t bytes=chunk_bytes();
+        auto& chunk=chunks_.emplace_back(bytes,alignment_,*upstream_);
+        // Establish an array for pointer arithmetic under the original C++20 PMR contract.
+        auto* start=::new (static_cast<void*>(chunk.data())) std::byte[bytes];
+        if(start==nullptr)
+        {
+            chunks_.pop_back();
+            throw std::bad_alloc{};
+        }
+
+        end_=start+bytes;
+        cursor_=start+stride_;
+        return start;
+    }
+
 public:
-    FixedBlockPool(std::size_t blockSize,std::size_t alignment,std::size_t blocksPerChunk)
-        :block_size_(blockSize),blocks_per_chunk_(blocksPerChunk)
+    FixedBlockPool(std::size_t blockSize,std::size_t alignment,std::size_t blocksPerChunk,
+                   std::pmr::memory_resource& upstream=*std::pmr::new_delete_resource())
+        :block_size_(blockSize),blocks_per_chunk_(blocksPerChunk),upstream_(&upstream)
     {
         if(blockSize==0)
         {
@@ -60,6 +94,18 @@ public:
     FixedBlockPool& operator=(const FixedBlockPool&)=delete;
     FixedBlockPool(FixedBlockPool&&)=delete;
     FixedBlockPool& operator=(FixedBlockPool&&)=delete;
+
+    void* allocate()
+    {
+        if(cursor_!=end_)
+        {
+            auto* block=cursor_;
+            cursor_+=stride_;
+            return block;
+        }
+
+        return allocate_slow();
+    }
 
     std::size_t block_size() const noexcept { return block_size_; }
 
