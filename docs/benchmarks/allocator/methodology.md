@@ -1,5 +1,7 @@
 # Allocator study
 
+[English](methodology.md) | [简体中文](methodology.zh-CN.md)
+
 This target measures the allocator implementations identified by `allocator-baseline`.
 Configure the allocator target separately from the earlier LLVM container suite.
 
@@ -26,14 +28,14 @@ used for the last command needs Matplotlib.
 
 ```sh
 results=build/allocator-study/MyCppContainer-Allocator-Benchmark-Results
-python3 benchmarks/scripts/run_allocators.py --build build/allocator-study/release \
+python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
   --output "$results" --cpu 2 --repeat 5 --min-time 0.02 formal
-python3 benchmarks/scripts/run_allocators.py --build build/allocator-study/release \
+python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
   --output "$results" --cpu 2 diagnostics
-python3 benchmarks/scripts/analyze_allocators.py "$results"
-python3 benchmarks/scripts/run_allocators.py --build build/allocator-study/release \
+python3 benchmarks/allocator/scripts/analyze_allocators.py "$results"
+python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
   --output "$results" --cpu 2 --repeat 5 --min-time 0.02 recheck
-python3 benchmarks/scripts/analyze_allocators.py "$results" --plots
+python3 benchmarks/allocator/scripts/analyze_allocators.py "$results" --plots
 ```
 
 ## Measurement boundaries

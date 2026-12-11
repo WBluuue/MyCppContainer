@@ -50,6 +50,9 @@ env TMPDIR="$PWD/$dir" XDG_RUNTIME_DIR="$PWD/$dir" \
 
 ## Benchmark fixture checks
 
+The commands in this section record the original publication checkout and its
+executable paths. For the current layout, see the [reorganization validation](../organization-validation.md).
+
 The Release builds used the local pinned Google Benchmark 1.9.4 archive
 and LLVM 23.1.5 for the separate container target. Configure the allocator
 and container builds independently.
