@@ -127,5 +127,5 @@ python3 benchmarks/allocator/scripts/run_allocators.py --build "$audit/allocator
 
 The Container replay used the published raw files and the Allocator replay
 used the public evidence ZIP. Both figure suites used Matplotlib 3.10.8.
-[Container replay and packaging](container/reproduce.md#replay-the-published-data) ·
-[Allocator analysis and packaging](allocator/reproduce.md)
+[Container replay and packaging](container/README.md#replay-the-published-data) ·
+[Allocator analysis and packaging](allocator/README.md#reproduction)

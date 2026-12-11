@@ -55,4 +55,4 @@ std::string 或 unique_ptr 的分配。Probe 的可抛移动签名会影响重�
 迭代上限和准备工作影响，没有从这些总数推导 PMU/op。汇编探针为类似的循环与追加
 入口提供稳定符号，各注册用例的确切机器码仍取决于具体实例。
 
-[原始计数与汇编](data/README.md) · [复现与分析命令](reproduce.md)
+[原始计数与汇编](data/README.md) · [复现与分析命令](README.zh-CN.md#复现)

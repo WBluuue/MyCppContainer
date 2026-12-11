@@ -2,41 +2,9 @@
 
 [English](methodology.md) | [简体中文](methodology.zh-CN.md)
 
-本套件测量 `allocator-baseline` 对应的分配器实现。可独立于使用 LLVM 的容器
-Benchmark 进行构建。以下命令从仓库根目录执行。
-
-```sh
-cmake -S . -B build/allocator-study/release -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
-  -DMYCPPCONTAINER_ENABLE_ALLOCATOR_BENCHMARKS=ON \
-  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-
-cmake --build build/allocator-study/release --parallel 3
-build/allocator-study/release/benchmarks/allocator/allocator_diagnostics --validate
-build/allocator-study/release/benchmarks/allocator/allocator_benchmarks --benchmark_dry_run
-```
-
-使用已安装的 Google Benchmark 1.9+，也可通过
-`MYCPPCONTAINER_FETCH_BENCHMARK` 和 `MYCPPCONTAINER_BENCHMARK_ARCHIVE` 使用
-固定版本 1.9.4 的归档。Allocator 目标无需链接 LLVM。带 Sanitizer 的用例验证使用
-独立 Debug 构建，并启用 `MYCPPCONTAINER_BENCHMARK_SANITIZERS`。CTest 则由
-`MYCPPCONTAINER_ENABLE_SANITIZERS` 独立控制。
-
-从内核的 `cpu_core` CPU 列表选择机器允许绑定的 P 核。记录中的主机使用 CPU 2。
-按顺序执行以下命令，最后一步的 Python 环境需要 Matplotlib。已有实验输出应放在
-独立目录保存。
-
-```sh
-results=build/allocator-study/MyCppContainer-Allocator-Benchmark-Results
-python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
-  --output "$results" --cpu 2 --repeat 5 --min-time 0.02 formal
-python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
-  --output "$results" --cpu 2 diagnostics
-python3 benchmarks/allocator/scripts/analyze_allocators.py "$results"
-python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
-  --output "$results" --cpu 2 --repeat 5 --min-time 0.02 recheck
-python3 benchmarks/allocator/scripts/analyze_allocators.py "$results" --plots
-```
+本套件测量 `allocator-baseline` 对应的分配器实现。[复现](README.zh-CN.md#复现)包含构建、
+运行和重放命令。独立 Debug 构建可用 `MYCPPCONTAINER_BENCHMARK_SANITIZERS` 为 Benchmark
+用例启用 Sanitizer。`MYCPPCONTAINER_ENABLE_SANITIZERS` 独立控制 CTest 目标的检测。
 
 ## 计时边界
 
@@ -76,4 +44,4 @@ CountingMemoryResource 独立于 Google Benchmark 计时。通过 `std::allocato
 perf 使用固定循环次数，计数范围为整个进程，包括准备和清理。反汇编对应 Release
 可执行文件中的实际 noinline 探针，正式分配器实现保持原样。
 
-[正式用例及数据](data/README.md) · [图表](figures/README.md) · [完整报告及结论限制](report.md)
+[正式用例及数据](data/README.md) · [图表](figures/README.md) · [完整报告及结论限制](README.zh-CN.md#限制与验证)

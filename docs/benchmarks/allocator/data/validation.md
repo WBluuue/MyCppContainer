@@ -17,7 +17,7 @@ fixtures. Timing samples come from the original study.
 
 The two Release warnings come from the existing `NoDefault` SmallVector
 instantiation. The publication retains the accepted container and allocator
-implementations and tests. The [public data archive](data/README.md) includes
+implementations and tests. The [public data archive](README.md) includes
 the original instrumented allocator smoke and study logs. Smoke runs test
 fixture behavior and registration.
 
@@ -51,7 +51,7 @@ env TMPDIR="$PWD/$dir" XDG_RUNTIME_DIR="$PWD/$dir" \
 ## Benchmark fixture checks
 
 The commands in this section record the original publication checkout and its
-executable paths. For the current layout, see the [reorganization validation](../organization-validation.md).
+executable paths. For the current layout, see the [reorganization validation](../../organization-validation.md).
 
 The Release builds used the local pinned Google Benchmark 1.9.4 archive
 and LLVM 23.1.5 for the separate container target. Configure the allocator

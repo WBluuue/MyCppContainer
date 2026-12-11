@@ -5,7 +5,7 @@ the median CPU time across five independent runs with min–max bars. The unit
 in each chart applies to its plotted workload. Diagnostic charts show their
 separately labelled units and timing scopes. Rechecks remain available in the
 data files. SVG copies trim generated trailing whitespace.
-[Methodology](../methodology.md) · [Report](../report.md)
+[Methodology](../methodology.md) · [Report](../README.md)
 
 | View | SVG | PNG | Data |
 | --- | --- | --- | --- |

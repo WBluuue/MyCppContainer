@@ -235,8 +235,31 @@ package for LLVM, and Google Benchmark 1.9 or later. The optional
 `--fetch-benchmark` flag permits CMake to download the pinned v1.9.4 archive.
 For offline use, pass a matching archive with `--benchmark-archive PATH`.
 The runner can use `--llvm-dir` and `--benchmark-dir` for custom installations.
+Run the commands from the repository root. Python scripts also accept paths
+relative to the calling directory.
 
-From the repository root:
+### Replay the Published Data
+
+The public inputs in `data/` preserve the redacted per-repetition JSON. The
+original ZIP remains in the local measurement record. Rebuild the summaries
+and package a temporary copy of the public inputs:
+
+```sh
+data=docs/benchmarks/container/data
+results=$(mktemp -d)
+cp -R "$data"/. "$results/"
+cp docs/benchmarks/container/methodology.md "$results/"
+python3 benchmarks/container/scripts/summarize.py "$results" --archive
+python3 benchmarks/container/scripts/verify_results.py "$results"
+diff --strip-trailing-cr "$results/benchmark_summary.csv" "$data/benchmark_summary.csv"
+diff --strip-trailing-cr "$results/recheck_summary.csv" "$data/recheck_summary.csv"
+(cd "$results" && sha256sum -c mycppcontainer-baseline-results.zip.sha256)
+```
+
+[Recorded inputs and measured source verification](data/README.md) ·
+[Benchmark build guide](../../../benchmarks/container/README.md) · [Methodology](methodology.md)
+
+### Rerun and Redraw
 
 ```sh
 python3 benchmarks/container/scripts/run_baseline.py --fetch-benchmark \
@@ -245,9 +268,9 @@ python3 benchmarks/container/scripts/run_baseline.py --fetch-benchmark \
 python3 benchmarks/container/scripts/verify_results.py benchmarks/container/results/baseline-repeat
 ```
 
-The runner configures and builds Release, validates fixtures, runs smoke,
-and writes JSON and CSV. Add `--filter '^B/append_all/.*int/N[08]/n9/none'`
-for a focused run, `--cpu N` for an allowed logical CPU, or `--no-perf`
+The runner configures and builds Release, validates fixtures, runs a smoke
+across all four containers, and writes JSON and CSV. It defaults to five
+repetitions. Add `--filter '^B/append_all/.*int/N[08]/n9/none'` for a focused run, `--cpu N` for an allowed logical CPU, or `--no-perf`
 if the machine lacks usable counters. Use a fresh output directory.
 The figure suite expects the full set of plotted cases.
 
@@ -263,6 +286,5 @@ build/benchmark-plot-venv/bin/python benchmarks/container/scripts/plot_results.p
 
 Use `--input-dir benchmarks/container/results/baseline-repeat` to plot a new complete
 run. [Benchmark build options](../../../benchmarks/CMakeLists.txt) ·
-[Historical data replay and packaging](reproduce.md) ·
 [Runner](../../../benchmarks/container/scripts/run_baseline.py) ·
 [Plot script](../../../benchmarks/container/scripts/plot_results.py).

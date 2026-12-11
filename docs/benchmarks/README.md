@@ -9,8 +9,8 @@
 
 | Study | Report | Methodology | Evidence and reproduction |
 | --- | --- | --- | --- |
-| Container | [English](container/README.md) · [简体中文](container/README.zh-CN.md) | [English](container/methodology.md) · [简体中文](container/methodology.zh-CN.md) | [Data](container/data/README.md) · [Figures](container/figures/) · [Reproduce](container/reproduce.md) |
-| Allocator | [English entry](allocator/README.md) · [简体中文](allocator/README.zh-CN.md) | [English](allocator/methodology.md) · [简体中文](allocator/methodology.zh-CN.md) | [Data](allocator/data/README.md) · [Figures](allocator/figures/README.md) · [Reproduce](allocator/reproduce.md) |
+| Container | [English](container/README.md) · [简体中文](container/README.zh-CN.md) | [English](container/methodology.md) · [简体中文](container/methodology.zh-CN.md) | [Data](container/data/README.md) · [Figures](container/figures/) · [Reproduce](container/README.md#reproduction) |
+| Allocator | [English](allocator/README.md) · [简体中文](allocator/README.zh-CN.md) | [English](allocator/methodology.md) · [简体中文](allocator/methodology.zh-CN.md) | [Data](allocator/data/README.md) · [Figures](allocator/figures/README.md) · [Reproduce](allocator/README.md#reproduction) |
 
 [Build and runner entry points](../../benchmarks/README.md) ·
 [Repository reorganization validation](organization-validation.md)
