@@ -15,6 +15,7 @@ benchmark sources. [Core integrity record](core-integrity.txt) ·
 | Pre-touch phase timing, faults, RSS and request counts | [Individual phase runs](pretouch_phase_runs.csv) · [Phase medians](pretouch_phases.csv) · [Diagnostic lifetimes](pretouch_diagnostic_lifetime.csv) |
 | Single-operation latency | [Quantiles with sample counts](tail_latency.csv) |
 | Process counters and compiler output | [perf events](perf_process.csv) · [Assembly probes](assembly/) |
+| Original environment and validation | [Environment and compile commands](environment.md) · [Publication validation](validation.md) |
 | All raw measurements and logs | [Raw evidence ZIP](raw-evidence.zip) · [SHA-256 file](raw-evidence.zip.sha256) |
 
 The public ZIP is **4,068,393 bytes** and contains all 1,875 performance
@@ -35,4 +36,4 @@ The original handoff ZIP remains local. Its SHA-256 is
 Its additional contents are the original path and host metadata, source
 snapshots, and handoff documents. Published source, figures, statistics,
 and commands are available directly in the repository.
-[Verify and regenerate summaries](../reproduce.md)
+[Verify and regenerate summaries](../README.md#replay-the-published-data)

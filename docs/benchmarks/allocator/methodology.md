@@ -2,41 +2,11 @@
 
 [English](methodology.md) | [简体中文](methodology.zh-CN.md)
 
-This target measures the allocator implementations identified by `allocator-baseline`.
-Configure the allocator target separately from the earlier LLVM container suite.
-
-```sh
-cmake -S . -B build/allocator-study/release -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
-  -DMYCPPCONTAINER_ENABLE_ALLOCATOR_BENCHMARKS=ON \
-  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-
-cmake --build build/allocator-study/release --parallel 3
-build/allocator-study/release/benchmarks/allocator/allocator_diagnostics --validate
-build/allocator-study/release/benchmarks/allocator/allocator_benchmarks --benchmark_dry_run
-```
-
-Use an installed Google Benchmark 1.9+ or the existing CMake options
-`MYCPPCONTAINER_FETCH_BENCHMARK` and `MYCPPCONTAINER_BENCHMARK_ARCHIVE` to use the
-pinned 1.9.4 archive. The allocator target does not link LLVM. For fixture validation,
-enable `MYCPPCONTAINER_BENCHMARK_SANITIZERS` in a separate Debug build. The
-`MYCPPCONTAINER_ENABLE_SANITIZERS` switch instruments the CTest target independently.
-
-Choose an allowed P-core from the kernel's `cpu_core` CPU list. CPU 2 was verified
-for the recorded host. Run the following commands in order. The Python environment
-used for the last command needs Matplotlib.
-
-```sh
-results=build/allocator-study/MyCppContainer-Allocator-Benchmark-Results
-python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
-  --output "$results" --cpu 2 --repeat 5 --min-time 0.02 formal
-python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
-  --output "$results" --cpu 2 diagnostics
-python3 benchmarks/allocator/scripts/analyze_allocators.py "$results"
-python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
-  --output "$results" --cpu 2 --repeat 5 --min-time 0.02 recheck
-python3 benchmarks/allocator/scripts/analyze_allocators.py "$results" --plots
-```
+This suite measures the implementations identified by `allocator-baseline`.
+For the commands to build, run, or replay the study, see
+[Reproduction](README.md#reproduction). A separate Debug build with
+`MYCPPCONTAINER_BENCHMARK_SANITIZERS` instruments the benchmark fixtures.
+`MYCPPCONTAINER_ENABLE_SANITIZERS` instruments the CTest target independently.
 
 ## Measurement boundaries
 

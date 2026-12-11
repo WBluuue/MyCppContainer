@@ -68,22 +68,22 @@ is median CPU nanoseconds per allocation/deallocation pair over five processes.
 This workload gave the Growable pool speed ratios of about **6.6×** against
 direct new/delete and **5.4×** against PMR Pool. Reserve and return-order
 sweeps separate capacity preparation from hot reuse.
-[Fixed-block analysis](docs/benchmarks/allocator/report.md#fixedblockpool-analysis)
+[Fixed-block analysis](docs/benchmarks/allocator/README.md#fixedblockpool)
 
 ![Fixed-block allocation and reuse](docs/benchmarks/allocator/figures/fixed-reuse.svg)
 
 - **ObjectPool and manual FixedBlockPool.** The 64 B immediate recheck took
   1.197 and 1.203 ns/pair, respectively. Both arms construct, observe, and
-  destroy the same type. [ObjectPool analysis](docs/benchmarks/allocator/report.md#objectpool-analysis)
+  destroy the same type. [ObjectPool analysis](docs/benchmarks/allocator/README.md#objectpool)
 - **Arena and `std::pmr::monotonic_buffer_resource`.** The ordinary mixed-size,
   mixed-alignment trace favored monotonic at 1.86 versus 3.95 ns/allocation.
-  Some 64 KiB mixed traces favored Arena. [Arena analysis](docs/benchmarks/allocator/report.md#arenaallocator-analysis)
+  Some 64 KiB mixed traces favored Arena. [Arena analysis](docs/benchmarks/allocator/README.md#arenaallocator)
 - **Arena design controls.** Runtime Modulo and Bit-mask took 3.83 and 2.11
   ns/allocation in the mixed-alignment trace. Both constant-alignment probes
   compiled to a mask. Geometric growth mainly changed upstream calls and
   retained storage. Reset retained the first ordinary Slab and reduced
   measured cycle time relative to Release for the tested fixed-size batches.
-  [Design-control data](docs/benchmarks/allocator/data/arena_variants.csv) · [Reset and Release](docs/benchmarks/allocator/report.md#arenaallocator-analysis)
+  [Design-control data](docs/benchmarks/allocator/data/arena_variants.csv) · [Reset and Release](docs/benchmarks/allocator/README.md#reset-and-release)
 
 ![Arena allocation across request traces](docs/benchmarks/allocator/figures/arena-batches.svg)
 
@@ -101,7 +101,7 @@ Contiguous metadata traversed 1,024 descriptors in about one fifth of the
 list's time. Ordinary allocate and return fast paths usually bypass Chunk
 metadata, and the end-to-end cases showed no comparable gain. The Pool
 Density rechecks remained too noisy to establish a ranking.
-[Chunk management analysis](docs/benchmarks/allocator/report.md#chunk-management-analysis)
+[Chunk management analysis](docs/benchmarks/allocator/README.md#chunk-management)
 
 ### Pre-touch and Page Faults
 
@@ -118,7 +118,7 @@ with Pre-touch, about **69.6%**. Formal full-lifecycle medians grew from
 **0.652 to 0.770 ms/batch**, about **18.2%**. Low utilization can amplify
 RSS and initialization costs. The phase and batch measurements establish
 cost placement. Cold-page P99 and P99.9 improvements remain unverified.
-[Pre-touch analysis](docs/benchmarks/allocator/report.md#fixedblockpool-pre-touch-analysis)
+[Pre-touch analysis](docs/benchmarks/allocator/README.md#pre-touch-and-page-faults)
 
 ![Pre-touch initialization and full-lifecycle costs](docs/benchmarks/allocator/figures/pretouch-lifetime.svg)
 
@@ -139,16 +139,16 @@ paths' frequencies. Fast-path observations approach the clock baseline, and
 the Bump Pointer fixture includes occasional Chunk activation. Larger Chunks
 can produce visible spikes. A different upstream malloc/mmap path is one
 possible explanation, with no syscall trace to establish it.
-[Tail-latency analysis and raw samples](docs/benchmarks/allocator/report.md#tail-latency)
+[Tail-latency analysis and raw samples](docs/benchmarks/allocator/README.md#tail-latency)
 
 ### Key Findings
 
 | Finding | Evidence |
 | --- | --- |
 | Inline storage helps small natural append. Staged copy assignment carries a cost on warmed targets. | [Container results](docs/benchmarks/container/README.md) |
-| Fixed-block reuse reduces per-pair cost on the measured hot workloads. Arena results vary by request trace. | [Fixed-block and Arena results](docs/benchmarks/allocator/report.md) |
-| Inline Chunk metadata avoids early heap requests. Pure traversal and end-to-end allocation measure different paths. | [Chunk results](docs/benchmarks/allocator/report.md#chunk-management-analysis) |
-| Capacity and Pre-touch policies shift work across initialization, refill, and use. | [Pre-touch results](docs/benchmarks/allocator/report.md#fixedblockpool-pre-touch-analysis) |
+| Fixed-block reuse reduces per-pair cost on the measured hot workloads. Arena results vary by request trace. | [Fixed-block and Arena results](docs/benchmarks/allocator/README.md) |
+| Inline Chunk metadata avoids early heap requests. Pure traversal and end-to-end allocation measure different paths. | [Chunk results](docs/benchmarks/allocator/README.md#chunk-management) |
+| Capacity and Pre-touch policies shift work across initialization, refill, and use. | [Pre-touch results](docs/benchmarks/allocator/README.md#pre-touch-and-page-faults) |
 
 ## Design Highlights
 
@@ -192,7 +192,7 @@ Both validation rounds reproduced two existing GCC Release
 The sanitized runs reported no diagnostics. `smallvector-baseline` identifies
 the earlier 206-case container baseline. `allocator-baseline` identifies the
 288-case correctness baseline. [Container record](docs/benchmarks/container/data/correctness.txt) ·
-[Publication validation](docs/benchmarks/allocator/validation.md) ·
+[Publication validation](docs/benchmarks/allocator/data/validation.md) ·
 [Reorganization validation](docs/benchmarks/organization-validation.md)
 
 ## Quick Start
@@ -264,7 +264,7 @@ docs/benchmarks/allocator/  Allocator report, figures, and data
   See the [component contracts](docs/components.md#limitations).
 - Results reflect the documented Linux x86-64 toolchain and workloads. The
   two Release warnings remain open. [Container limitations](docs/benchmarks/container/README.md#limitations-and-verification) ·
-  [Allocator limitations](docs/benchmarks/allocator/limitations.md)
+  [Allocator limitations](docs/benchmarks/allocator/README.md#limitations-and-verification)
 
 ## Roadmap
 

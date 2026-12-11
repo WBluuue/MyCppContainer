@@ -41,7 +41,7 @@ python3 benchmarks/container/scripts/verify_results.py docs/benchmarks/container
 The original local ZIP remains part of the measurement record. The public
 edition is the redacted JSON and supporting files above. To regenerate the
 summaries or package a copy of the public inputs, use the
-[replay commands](../reproduce.md#replay-the-published-data).
+[replay commands](../README.md#replay-the-published-data).
 
 The source manifest records historical paths. Verify it against publication
 commit `0797fb2` in an isolated directory:

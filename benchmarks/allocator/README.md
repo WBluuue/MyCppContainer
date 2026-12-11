@@ -98,5 +98,5 @@ python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-s
 ```
 
 Relative paths are resolved from the caller's directory. The
-[reproduction guide](../../docs/benchmarks/allocator/reproduce.md) covers
+[reproduction guide](../../docs/benchmarks/allocator/README.md#reproduction) covers
 published-data analysis, plotting, and the full-study packager.

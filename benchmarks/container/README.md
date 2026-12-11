@@ -21,4 +21,4 @@ validates fixtures, runs timings, and packages summaries. It defaults to
 directory. The [analysis and packaging script](scripts/summarize.py) can also
 replay existing data. The [plot script](scripts/plot_results.py) reads the
 published summaries by default and writes SVGs under `results/figures/`.
-[Reproduction commands](../../docs/benchmarks/container/reproduce.md)
+[Reproduction commands](../../docs/benchmarks/container/README.md#reproduction)

@@ -184,7 +184,29 @@ Release 烟测。[正确性记录](data/correctness.txt)
 从仓库根目录运行。需要 C++20 编译器、CMake、Ninja、LLVM 开发头文件及其 CMake
 包，还有 Google Benchmark 1.9 或更高版本。`--fetch-benchmark` 允许下载固定的
 v1.9.4。离线可用 `--benchmark-archive PATH`，自定义安装可用 `--llvm-dir` 和
-`--benchmark-dir`。
+`--benchmark-dir`。从其他目录调用 Python 脚本时，相对参数以调用目录为准。
+
+### 重放公开数据
+
+`data/` 中的公开输入保留了每次重复的脱敏 JSON。原始 ZIP 仍随本地测量记录保存。
+以下命令将公开输入复制到临时目录、重建汇总并打包。
+
+```sh
+data=docs/benchmarks/container/data
+results=$(mktemp -d)
+cp -R "$data"/. "$results/"
+cp docs/benchmarks/container/methodology.md "$results/"
+python3 benchmarks/container/scripts/summarize.py "$results" --archive
+python3 benchmarks/container/scripts/verify_results.py "$results"
+diff --strip-trailing-cr "$results/benchmark_summary.csv" "$data/benchmark_summary.csv"
+diff --strip-trailing-cr "$results/recheck_summary.csv" "$data/recheck_summary.csv"
+(cd "$results" && sha256sum -c mycppcontainer-baseline-results.zip.sha256)
+```
+
+[历史输入与测量源码校验](data/README.md) ·
+[Benchmark 构建指南](../../../benchmarks/container/README.md) · [实验方法](methodology.zh-CN.md)
+
+### 重新运行和绘图
 
 ```sh
 python3 benchmarks/container/scripts/run_baseline.py --fetch-benchmark \
@@ -193,7 +215,7 @@ python3 benchmarks/container/scripts/run_baseline.py --fetch-benchmark \
 python3 benchmarks/container/scripts/verify_results.py benchmarks/container/results/baseline-repeat
 ```
 
-Runner 配置并构建 Release，验证用例，运行烟测，输出 JSON 和 CSV。可添加
+Runner 配置并构建 Release，验证用例，运行覆盖四种容器的烟测，输出 JSON 和 CSV，默认重复五次。可添加
 `--filter '^B/append_all/.*int/N[08]/n9/none'` 缩小运行范围，`--cpu N` 绑定到允许的
 逻辑 CPU，或用 `--no-perf` 跳过不可用的计数器。每次使用新的输出目录。
 完整绘图需要覆盖各图所用的全部用例。
@@ -207,6 +229,6 @@ build/benchmark-plot-venv/bin/python benchmarks/container/scripts/plot_results.p
 ```
 
 完整复跑后可改用 `--input-dir benchmarks/container/results/baseline-repeat` 绘图。
-[构建配置](../../../benchmarks/CMakeLists.txt) · [历史数据重算与打包](reproduce.md) ·
+[构建配置](../../../benchmarks/CMakeLists.txt) ·
 [Runner](../../../benchmarks/container/scripts/run_baseline.py) ·
 [绘图脚本](../../../benchmarks/container/scripts/plot_results.py)

@@ -195,6 +195,7 @@ Benchmark baseline and evidence:
 Repository organization:
 - Current sources and tools are under `benchmarks/{container,allocator}/`. The separate reports, bilingual entry points, and data are indexed under [docs/benchmarks](docs/benchmarks/README.md). Detailed component contracts live in [docs/components.md](docs/components.md).
 - Directory reorganization validation passed 288/288 in each correctness configuration, 844/844 Container and 352/352 Allocator dry-run cases, and representative timed, diagnostic, runner, replay, plotting, and package checks. Core, test, fixture, published data, and baseline identities were verified. See [validation commands and results](docs/benchmarks/organization-validation.md).
+- Both Benchmark reports consolidate their reproducibility guidance in their bilingual READMEs. The allocator environment and original publication validation remain accessible in its data directory. The consolidation verified links and bilingual parity, matched protected file hashes, and reprocessed the published data, plots, and handoff archives.
 
 ## 7. Memory Pool & Allocator
 
@@ -318,7 +319,7 @@ Repository organization:
 
 - Added the separate `allocator_benchmarks` and `allocator_diagnostics` targets with a resumable Runner. The regular allocator headers and all accepted test sources match their preflight SHA-256 and the tagged baseline. Release timings pinned to CPU2 used independent randomized repeats. Formal and recheck completed with 1760 and 115 valid JSON samples respectively.
 - Measured HEAD was `5f4ddbb07d6c2cb223df1965cec04d8276e38b34` with benchmark sources in the worktree and the official implementation matching `allocator-baseline`. The study covers fixed-block and object allocation, vector/SmallVector/intrusive Chunk ownership, Arena design controls, and four Pre-touch strategies. The mmap diagnostic located the shift in minor faults. Density remained noisy after recheck.
-- The [report](docs/benchmarks/allocator/report.md) publishes all 352 formal cases, 23 rechecked cases, and 292000 latency samples with data, figures, and a redacted raw archive. [Publication checks](docs/benchmarks/allocator/validation.md) record Debug, Release and ASan/UBSan 288/288 each, plus allocator and container smoke tests of 352 and 844 cases. The Release core build retained the two historical SmallVector warnings. Core and accepted test files match the allocator baseline.
+- The [report](docs/benchmarks/allocator/README.md) publishes all 352 formal cases, 23 rechecked cases, and 292000 latency samples with data, figures, and a redacted raw archive. [Publication checks](docs/benchmarks/allocator/data/validation.md) record Debug, Release and ASan/UBSan 288/288 each, plus allocator and container smoke tests of 352 and 844 cases. The Release core build retained the two historical SmallVector warnings. Core and accepted test files match the allocator baseline.
 
 ### V0 Chunk container
 
