@@ -27,14 +27,14 @@ directory. The Python environment used for the last command needs Matplotlib.
 
 ```sh
 results=build/allocator-study/MyCppContainer-Allocator-Benchmark-Results
-python3 benchmarks/scripts/run_allocators.py --build build/allocator-study/release \
+python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
   --output "$results" --cpu 2 --repeat 5 --min-time 0.02 formal
-python3 benchmarks/scripts/run_allocators.py --build build/allocator-study/release \
+python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
   --output "$results" --cpu 2 diagnostics
-python3 benchmarks/scripts/analyze_allocators.py "$results"
-python3 benchmarks/scripts/run_allocators.py --build build/allocator-study/release \
+python3 benchmarks/allocator/scripts/analyze_allocators.py "$results"
+python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
   --output "$results" --cpu 2 --repeat 5 --min-time 0.02 recheck
-python3 benchmarks/scripts/analyze_allocators.py "$results" --plots
+python3 benchmarks/allocator/scripts/analyze_allocators.py "$results" --plots
 ```
 
 ## Measurement boundaries
@@ -83,3 +83,20 @@ state. The clock-only samples give an overhead reference. perf uses fixed
 loop counts and records the whole process, including preparation and teardown.
 Assembly output identifies the actual noinline probe symbols in the Release
 executable. The probes leave the official allocator implementation untouched.
+
+## Focused runs
+
+Pass a Python regular expression to `--filter` for a focused formal or
+recheck run. Case IDs retain their positions in the full catalog. Use a fresh
+output directory for a different filter and the same arguments to resume.
+
+```sh
+CPU=2  # replace with an allowed CPU
+python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-study/release \
+  --output benchmarks/allocator/results/smoke --cpu "$CPU" --repeat 1 --min-time 0.002 \
+  --filter '^F/batch/grow/64/16/256/4096/lifo$' formal
+```
+
+Relative paths are resolved from the caller's directory. The
+[reproduction guide](../../docs/benchmarks/allocator/reproduce.md) covers
+published-data analysis, plotting, and the full-study packager.

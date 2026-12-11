@@ -5,7 +5,7 @@ import re
 
 from summarize import CACHE, READ, TIMING, CONTAINERS, LABELS, csv_rows, observations, operations_table, table
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def layout_and_growth(output):
