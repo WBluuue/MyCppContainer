@@ -14,7 +14,7 @@ try:
 except ImportError as error:
     raise SystemExit("Matplotlib is required. Install it in a local environment (see docs/benchmarks).") from error
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 FAMILIES = ("std", "vector", "small", "llvm")
 SBO = FAMILIES[2:]
 N_VALUES = (1, 2, 4, 8, 16, 32, 64)
@@ -231,8 +231,8 @@ def make_figures(data, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input-dir", type=Path, default=ROOT / "docs/benchmarks/baseline")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "docs/benchmarks/figures")
+    parser.add_argument("--input-dir", type=Path, default=ROOT / "docs/benchmarks/container/data")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "benchmarks/container/results/figures")
     args = parser.parse_args()
     try:
         data = Data(args.input_dir)

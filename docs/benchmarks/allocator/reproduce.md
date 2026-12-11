@@ -20,7 +20,7 @@ data=docs/benchmarks/allocator/data
 results=build/allocator-analysis
 mkdir -p "$results"
 unzip -n "$data/raw-evidence.zip" -d "$results"
-python3 benchmarks/scripts/analyze_allocators.py "$results"
+python3 benchmarks/allocator/scripts/analyze_allocators.py "$results"
 diff --strip-trailing-cr "$results/processed/summary.csv" "$data/summary.csv"
 diff --strip-trailing-cr "$results/processed/tail_latency.csv" "$data/tail_latency.csv"
 ```
@@ -42,14 +42,14 @@ build/allocator-release/benchmarks/allocator/allocator_benchmarks --benchmark_dr
 
 results=build/allocator-repeat
 CPU=2
-python3 benchmarks/scripts/run_allocators.py --build build/allocator-release \
+python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-release \
   --output "$results" --cpu "$CPU" --repeat 5 --min-time 0.02 formal
-python3 benchmarks/scripts/run_allocators.py --build build/allocator-release \
+python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-release \
   --output "$results" --cpu "$CPU" diagnostics
-python3 benchmarks/scripts/analyze_allocators.py "$results"
-python3 benchmarks/scripts/run_allocators.py --build build/allocator-release \
+python3 benchmarks/allocator/scripts/analyze_allocators.py "$results"
+python3 benchmarks/allocator/scripts/run_allocators.py --build build/allocator-release \
   --output "$results" --cpu "$CPU" --repeat 5 --min-time 0.02 recheck
-python3 benchmarks/scripts/analyze_allocators.py "$results" --plots
+python3 benchmarks/allocator/scripts/analyze_allocators.py "$results" --plots
 ```
 
 The allocator targets require Google Benchmark 1.9+ and use Linux process and
@@ -68,7 +68,11 @@ argument to recheck identifies the original formal configuration.
 `taskset`, `perf`, `nm`, and `objdump` enable the profiling and disassembly
 diagnostics. The archive includes the original command log, named probe
 outputs, and per-case operation counts under `execution/` and `raw/`.
-The supplemental `package_allocators.py` script collects the original
-study handoff from its preflight records and results. The analysis command
+The supplemental [packager](../../../benchmarks/allocator/scripts/package_allocators.py)
+collects a complete local study handoff from its result directory and sibling
+`preflight/`, `logs/`, and `release/` directories. It verifies the measured
+executable, Git identity, source hashes, and complete formal and recheck
+inputs. Use the study's original checkout and preflight to package an
+existing historical run. The analysis command
 above works directly from the published archive.
 [Build and benchmark setup](../../../benchmarks/allocator/README.md)

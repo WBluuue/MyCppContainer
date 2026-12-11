@@ -1,5 +1,7 @@
 # MyCppContainer benchmark methodology
 
+[English](methodology.md) | [简体中文](methodology.zh-CN.md)
+
 ## Build and sampling
 
 The four implementations use the same C++20 benchmark translation units,
@@ -7,7 +9,7 @@ Release flags and machine. LLVM's installed binary library may have been built
 with different options. Sanitized fixture checks and instrumented object counts
 are separate from timing. The package fallback pins Google Benchmark v1.9.4 and
 checks its archive hash. CMake configuration and the linked library are recorded
-in `environment.txt`.
+in the [environment record](data/environment.txt).
 
 The runner validates every named workload and performs an all-family smoke
 sample first. It random-interleaves the formal workload repetitions after a

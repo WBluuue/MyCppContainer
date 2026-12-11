@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 from summarize import make_archive, noisy_names, summarize
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 CORE_PATHS = ["include", "tests"]
 SMOKE = r"^(B/append_all/.*/int/N[08]/n9/none|C/append_one/.*/int/N[08]/n32/|[DE]/.*/int/N[08]/n4/|I/scan_uniform/.*/u64/N[08]/n4/fixed)"
 RECHECK = (r"^(B/append_all/.*/int/N[08]/n(8|9)/|C/append_one/.*/int/N[08]/n(8|32)/|"
@@ -87,7 +87,7 @@ def environment(args, exe, prefix, cpu):
                           r"|LLVM_DIR|benchmark_DIR|MYCPPCONTAINER_BENCHMARK_SANITIZERS"
                           r"|MYCPPCONTAINER_FETCH_BENCHMARK|MYCPPCONTAINER_BENCHMARK_ARCHIVE):.*$", cache, re.M)
     flags = json.loads((build / "compile_commands.json").read_text())
-    own = next(item["command"] for item in flags if item["file"].endswith("/benchmarks/assembly_probe.cpp"))
+    own = next(item["command"] for item in flags if item["file"].endswith("/benchmarks/container/assembly_probe.cpp"))
     checked = [
         ["git", "rev-parse", "HEAD", "smallvector-baseline^{commit}"],
         ["git", "status", "--short", "--branch"],
@@ -203,7 +203,7 @@ def disassembly(exe, output, build):
         target.write_text("# 汇编观察\n\n环境缺少 objdump。\n")
         return
     flags = json.loads((build / "compile_commands.json").read_text())
-    flags = next(item["command"] for item in flags if item["file"].endswith("/benchmarks/assembly_probe.cpp"))
+    flags = next(item["command"] for item in flags if item["file"].endswith("/benchmarks/container/assembly_probe.cpp"))
     lines = ["# 汇编观察", "", "同一 Release 目标内的独立入口。以下摘录保留热路径、跳转及调用位置。",
              "", f"`{flags}`", ""]
     bodies = {}
@@ -250,8 +250,10 @@ def disassembly(exe, output, build):
 def source_manifest(output):
     paths = [ROOT / "CMakeLists.txt", *sorted((ROOT / "include").rglob("*.hpp")),
              *sorted((ROOT / "tests").glob("*.cpp")), ROOT / "tests/CMakeLists.txt"]
-    paths.extend(sorted(p for p in (ROOT / "benchmarks").glob("*")
-                        if p.is_file() and p.suffix in {".cpp", ".hpp", ".txt"}))
+    paths.append(ROOT / "benchmarks/CMakeLists.txt")
+    suite = ROOT / "benchmarks/container"
+    paths.extend([suite / "CMakeLists.txt", *sorted(suite.glob("*.cpp")),
+                  *sorted((suite / "support").rglob("*.hpp"))])
     (output / "source_manifest.sha256").write_text("".join(
         f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(ROOT)}\n" for path in paths
     ))
@@ -260,7 +262,7 @@ def source_manifest(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build/benchmarks-release")
-    parser.add_argument("--result-dir", type=Path, default=ROOT / "benchmarks/results/baseline")
+    parser.add_argument("--result-dir", type=Path, default=ROOT / "benchmarks/container/results/baseline")
     parser.add_argument("--validation-dir", type=Path, help="Directory with current debug/release/sanitized CTest logs")
     parser.add_argument("--cpu", type=int)
     parser.add_argument("--repetitions", type=int, default=5)
@@ -281,7 +283,7 @@ def main():
         if not shutil.which(tool): parser.error(f"{tool} is required")
     args.build_dir = args.build_dir.resolve()
     output = args.result_dir.resolve()
-    exe = args.build_dir / "benchmarks/container_lab_benchmarks"
+    exe = args.build_dir / "benchmarks/container/container_lab_benchmarks"
     prefix, cpu = cpu_prefix(args.cpu)
     output.mkdir(parents=True, exist_ok=False)
     (output / "raw").mkdir()
@@ -322,7 +324,7 @@ def main():
             measure(exe, prefix, output, "recheck", pattern, max(args.min_time, 0.035), args.warmup, args.repetitions)
         perf_collect(exe, prefix, cpu, output, not args.no_perf, measured)
         disassembly(exe, output, args.build_dir)
-        shutil.copyfile(ROOT / "docs/benchmarks/methodology.md", output / "methodology.md")
+        shutil.copyfile(ROOT / "docs/benchmarks/container/methodology.md", output / "methodology.md")
         summarize(output, args.repetitions)
         make_archive(output)
         print(f"{len(measured)} formal cases. Results: {output}")

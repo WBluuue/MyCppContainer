@@ -13,8 +13,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-from run_baseline import ROOT, read
-
+ROOT = Path(__file__).resolve().parents[3]
 SEED = 0x42A110C
 
 
@@ -41,6 +40,13 @@ def table(path, rows, fields=None):
 def clean_inherit():
     return {key: value for key, value in os.environ.items()
             if key not in {"ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS"}}
+
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return "unavailable"
 
 
 def int_ranges(s):
@@ -130,9 +136,10 @@ class Study:
         signature = dict(head=head, cpu=self.args.cpu, seed=SEED, samples=self.args.repeats,
                          min_time=self.args.min_time,
                          executable_sha256=hashlib.sha256(self.exe.read_bytes()).hexdigest())
+        if self.args.filter:
+            signature["filter"] = self.args.filter.pattern
         if archive.exists() and signature != json.loads(archive.read_text()):
             raise RuntimeError("Run inputs changed. Use the original executable or a fresh output directory.")
-        json_save(archive, signature)
         result = self.run([*self.prefix, self.exe, "--benchmark_list_tests"])
         if result.returncode:
             raise RuntimeError(result.stderr)
@@ -145,7 +152,12 @@ class Study:
             self.rows.append(dict(id=f"{i:04d}", case=name, family=family, mode=mode,
                                   variant=variant, parameters="/".join(parameters),
                                   unit=operation(name), seed=SEED))
+        if self.args.filter:
+            self.rows = [row for row in self.rows if self.args.filter.search(row["case"])]
+            if not self.rows:
+                raise RuntimeError("No benchmark cases match --filter")
         table(self.out / "MANIFEST.csv", self.rows)
+        json_save(archive, signature)
 
     def experiment(self, row, replicate, mode, min_time):
         key = f"{mode}/{row['id']}-{replicate:02d}"
@@ -332,8 +344,16 @@ def main():
     parser.add_argument("--cpu", type=int, default=2)
     parser.add_argument("--repeat", dest="repeats", type=int, default=5)
     parser.add_argument("--min-time", type=float, default=0.02)
+    parser.add_argument("--filter", help="Select cases by Python regular expression for formal and recheck")
     parser.add_argument("phase", choices=("formal", "diagnostics", "recheck"))
     args = parser.parse_args()
+    if args.filter is not None:
+        if args.phase == "diagnostics":
+            parser.error("--filter applies to formal and recheck only")
+        try:
+            args.filter = re.compile(args.filter)
+        except re.error as error:
+            parser.error(f"invalid --filter: {error}")
     if args.cpu not in os.sched_getaffinity(0):
         raise SystemExit(f"CPU {args.cpu} is outside the current affinity mask")
     study = Study(args)

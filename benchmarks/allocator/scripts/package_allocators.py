@@ -10,7 +10,7 @@ import subprocess
 from collections import Counter
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from run_baseline import ROOT
+from run_allocators import ROOT
 
 
 def git(*args):
@@ -61,9 +61,11 @@ def main():
     (repository / "baseline-commit.txt").write_text(
         f"Measured HEAD {head}\nallocator-baseline {base}\n" +
         git("log", "-2", "--format=%H %s"))
-    tracked_diff = git("diff", "HEAD")
-    untracked = git("ls-files", "--others", "--exclude-standard", "--", "benchmarks/allocator",
-                    "benchmarks/scripts").splitlines()
+    source_paths = ("CMakeLists.txt", "benchmarks/CMakeLists.txt", "benchmarks/allocator",
+                    "examples/CMakeLists.txt", "examples/main.cpp", "include", "tests",
+                    ":(exclude,glob)**/__pycache__/**", ":(exclude,glob)benchmarks/allocator/results/**")
+    tracked_diff = git("diff", "HEAD", "--", *source_paths)
+    untracked = git("ls-files", "--others", "--exclude-standard", "--", *source_paths).splitlines()
     chunks = [tracked_diff]
     for name in untracked:
         result = subprocess.run(["git", "diff", "--no-index", "--", "/dev/null", name],
@@ -72,7 +74,7 @@ def main():
             raise RuntimeError(f"cannot capture untracked benchmark source {name}")
         chunks.append(result.stdout)
     (repository / "benchmark-changes.diff").write_text("".join(chunks))
-    (repository / "git-diff-stat.txt").write_text(git("diff", "--stat", "HEAD") +
+    (repository / "git-diff-stat.txt").write_text(git("diff", "--stat", "HEAD", "--", *source_paths) +
         "\nUntracked benchmark sources in benchmark-changes.diff\n" + "\n".join(untracked) + "\n")
     (repository / "git-state.txt").write_text(
         "Before edits\n" + (study / "preflight/git-before.txt").read_text() +
@@ -81,9 +83,7 @@ def main():
         "\nSync\n git fetch origin --tags exited 0. HEAD/origin/main and "
         "allocator-baseline/origin/feat/pool-allocators matched.\n")
 
-    selected = ["CMakeLists.txt", "benchmarks/CMakeLists.txt", "examples/CMakeLists.txt",
-                "examples/main.cpp", "benchmarks/scripts/run_baseline.py", "benchmarks/scripts/summarize.py"]
-    selected += git("ls-files", "--", "include", "tests").splitlines()
+    selected = git("ls-files", "--", *source_paths).splitlines()
     selected += untracked
     for name in sorted(set(selected)):
         target = root / "source" / name

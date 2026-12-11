@@ -32,12 +32,23 @@ are included below for provenance.
 - [Original analysis in Chinese](benchmark_report.md), [Chinese analysis handoff](CHAT_HANDOFF.md)
 - [English analysis](../README.md), [methodology](../methodology.md)
 
-From the repository root, verify both CSVs against their raw samples:
+From the repository root, verify the published CSVs against their raw samples:
 
 ```sh
-python3 benchmarks/scripts/verify_results.py docs/benchmarks/baseline
-sha256sum --check docs/benchmarks/baseline/source_manifest.sha256
+python3 benchmarks/container/scripts/verify_results.py docs/benchmarks/container/data
 ```
 
-The second command checks the recorded measurement inputs against the current
-working tree. A later change to a measured source file will change its hash.
+The original local ZIP remains part of the measurement record. The public
+edition is the redacted JSON and supporting files above. To regenerate the
+summaries or package a copy of the public inputs, use the
+[replay commands](../reproduce.md#replay-the-published-data).
+
+The source manifest records historical paths. Verify it against publication
+commit `0797fb2` in an isolated directory:
+
+```sh
+source_snapshot=$(mktemp -d)
+manifest="$PWD/docs/benchmarks/container/data/source_manifest.sha256"
+git archive 0797fb2 | tar -x -C "$source_snapshot"
+(cd "$source_snapshot" && sha256sum --check "$manifest")
+```

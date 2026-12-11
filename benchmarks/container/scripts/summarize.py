@@ -1,5 +1,7 @@
 """Turn unaggregated Google Benchmark samples into comparable data and reports."""
+import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -263,9 +265,27 @@ def make_archive(output: Path):
         "catalog.csv", "string_layout.csv", "benchmark_smoke_sanitized.txt", "source_manifest.sha256",
     }
     raw = [p for p in sorted((output / "raw").glob("*.json")) if p.is_file()]
-    with zipfile.ZipFile(output / "mycppcontainer-baseline-results.zip", "w", zipfile.ZIP_DEFLATED) as zip_out:
+    archive = output / "mycppcontainer-baseline-results.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zip_out:
         for file in sorted(entries):
             path = output / file
             if path.is_file(): zip_out.write(path, file)
         for path in raw:
             zip_out.write(path, path.relative_to(output))
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Regenerate the container summaries and reports in a result directory.")
+    parser.add_argument("data_dir", type=Path)
+    parser.add_argument("--repetitions", type=int, default=5)
+    parser.add_argument("--archive", action="store_true")
+    args = parser.parse_args()
+    summarize(args.data_dir, args.repetitions)
+    if args.archive:
+        make_archive(args.data_dir)
+
+
+if __name__ == "__main__":
+    main()

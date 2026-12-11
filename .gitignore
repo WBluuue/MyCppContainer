@@ -9,4 +9,6 @@ build-*/
 
 *.log
 /benchmarks/results/
-/benchmarks/scripts/__pycache__/
+/benchmarks/container/results/
+/benchmarks/allocator/results/
+__pycache__/

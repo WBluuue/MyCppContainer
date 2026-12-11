@@ -1,5 +1,7 @@
 # Allocator benchmark
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 This study covers FixedBlockPool, ObjectPool, and ArenaAllocator. It measures
 allocation and reuse, Chunk metadata, Arena growth and alignment policies,
 page faults, memory utilization, and operation-level tail latency.
@@ -19,4 +21,4 @@ The benchmark worktree was built before its publication commits.
 - [Build and reproduction instructions](reproduce.md)
 - [Limitations](limitations.md) and [publication validation](validation.md)
 
-[Container benchmark study](../README.md)
+[Benchmark index](../README.md) · [Container benchmark study](../container/README.md)
